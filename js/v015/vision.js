@@ -244,86 +244,6 @@ function refineLines(q,g,w,h){
   }
   return validQuad(refined,.075)?refined:q;
 }
-// A strong edge can bound the table or a cover instead of the sheet.
-// Compare colour on both sides to the actual interior of the proposed
-// document. Normalized colour is largely independent of illumination,
-// so a warm tabletop stays distinguishable even under a phone shadow.
-function refinePaperBoundary(q,data,w,h){
-  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),f1=new Float32Array(w*h),f2=new Float32Array(w*h);
-  for(let i=0,k=0;i<f1.length;i++,k+=4){
-    const r=data[k],g=data[k+1],b=data[k+2],sum=Math.max(90,r+g+b);
-    f1[i]=3*(r-g)/sum;f2[i]=3*(b-g)/sum;
-  }
-  const rs=[],bs=[];
-  for(let j=2;j<=8;j++)for(let i=2;i<=8;i++){
-    const u=i/10,v=j/10,x=(pts[0].x*(1-u)+pts[1].x*u)*(1-v)+(pts[3].x*(1-u)+pts[2].x*u)*v,
-      y=(pts[0].y*(1-u)+pts[1].y*u)*(1-v)+(pts[3].y*(1-u)+pts[2].y*u)*v,k=Math.round(y)*w+Math.round(x);
-    rs.push(f1[k]);bs.push(f2[k]);
-  }
-  const median=a=>a.sort((x,y)=>x-y)[a.length>>1],r0=median(rs),b0=median(bs);
-  // Don't infer a dominant paper colour from a multicolour photograph.
-  if(median(rs.map(v=>Math.abs(v-r0)))+median(bs.map(v=>Math.abs(v-b0)))>.065)return q;
-  const colour=new Float32Array(w*h);let different=0;
-  for(let i=0;i<colour.length;i++){colour[i]=Math.hypot(f1[i]-r0,f2[i]-b0);if(colour[i]>.11)different++}
-  if(different<colour.length*.025)return q;
-  const mean=mean3x3(colour,w,h);
-  const sample=(x,y)=>x>=1&&y>=1&&x<w-2&&y<h-2?mean[Math.round(y)*w+Math.round(x)]:NaN;
-  let changed=false;
-  const lines=pts.map((a,i)=>{
-    const b=pts[(i+1)%4],c=pts[(i+2)%4],d=pts[(i+3)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;
-    const span=((c.x+d.x-a.x-b.x)*nx+(c.y+d.y-a.y-b.y)*ny)/2;
-    const reach=Math.min(65,span*.26),step=Math.max(2,Math.round(span*.017));
-    // Sustained colour difference, with a precise edge and a paper-like
-    // inside band; dark/light lines on the same sheet don't qualify.
-    const evalLine=(u,v)=>{
-      let score=0,supported=0,count=0,local=0;
-      for(let j=2;j<=18;j++){
-        const t=j/20,off=u+(v-u)*t,x=a.x+(b.x-a.x)*t+nx*off,y=a.y+(b.y-a.y)*t+ny*off;
-        const inner1=sample(x+nx*5,y+ny*5),inner2=sample(x+nx*11,y+ny*11);
-        const outer1=sample(x-nx*5,y-ny*5),outer2=sample(x-nx*11,y-ny*11);
-        const close=sample(x-nx*2,y-ny*2)-sample(x+nx*2,y+ny*2);
-        if(!Number.isFinite(inner1+inner2+outer1+outer2+close))continue;
-        count++;
-        const inn=(inner1+inner2)/2,outer=(outer1+outer2)/2,delta=outer-inn;
-        if(inn<.095&&delta>.065&&outer>.095&&outer1-inner1>.04){
-          supported++;if(close>.03)local++;
-          score+=.45*Math.min(1,delta/.17)+.55*Math.min(1,Math.max(0,close)/.13);
-        }
-      }
-      return {score:score/17-.055*(Math.abs(u)+Math.abs(v))/Math.max(1,span),support:supported/17,local:local/17,count};
-    };
-    const baseline=evalLine(0,0);
-    // Already a well-supported paper boundary: keep it in place.
-    if(reach<5||baseline.support>=.76&&baseline.local>=.53)return [a,b];
-    let best=baseline,bu=0,bv=0;
-    for(let u=-span*.055;u<=reach;u+=step)for(let v=-span*.055;v<=reach;v+=step){
-      if(Math.abs(u-v)>span*.25)continue;
-      const f=evalLine(u,v);
-      if(f.count>=12&&f.support>=.70&&f.local>=.53&&f.score>best.score+.005){best=f;bu=u;bv=v}
-    }
-    const u0=bu,v0=bv;
-    for(let u=u0-step;u<=u0+step;u++)for(let v=v0-step;v<=v0+step;v++){
-      const f=evalLine(u,v);
-      if(f.count>=12&&f.support>=.70&&f.local>=.53&&f.score>best.score+.002){best=f;bu=u;bv=v}
-    }
-    if(best.score<baseline.score+.14||best.support<.70||best.local<.53)return [a,b];
-    changed=true;
-    return [{x:a.x+nx*bu,y:a.y+ny*bu},{x:b.x+nx*bv,y:b.y+ny*bv}];
-  });
-  if(!changed)return q;
-  const out=[];
-  for(let i=0;i<4;i++){
-    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;
-    if(Math.abs(den)<1e-5)return q;
-    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den,
-      x=(a.x+t*ux)/(w-1),y=(a.y+t*uy)/(h-1);
-    if(x<-.023||x>1.023||y<-.023||y>1.023)return q;
-    out.push({x:clamp(x,0,1),y:clamp(y,0,1)});
-  }
-  return validQuad(out,.075)&&area(out)>=area(q)*.63?out:q;
-}
-// Detection accepts only image pixels. ISO paper dimensions never enter
-// candidate selection; receipts, cards and landscape sheets are equal candidates.
 export function detectDocument({data,width:w,height:h}){
   if(w<30||h<30)return {quad:null,confidence:0,sharpness:0};
   const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h),mean=mean3x3(g,w,h);let best=null,bestScore=.52,bestStrong=false,bestRank=.52,bestLine=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};
@@ -409,7 +329,6 @@ export function detectDocument({data,width:w,height:h}){
     outerLineCandidates(mean,w,h,(q,rough)=>consider(q,0,true,true,rough),best);
   }
   if(bestLine&&best&&bestScore>=.72&&!best.some(p=>p.x<.028||p.x>.972||p.y<.028||p.y>.972))best=refineLines(best,g,w,h);
-  if(best&&bestScore>=.62)best=refinePaperBoundary(best,data,w,h);
   return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}
 }
 // Build a projective mapping from a unit output rectangle to a quadrilateral.
@@ -419,51 +338,19 @@ export function homography(q){
   if(Math.abs(dx3)+Math.abs(dy3)>1e-9){if(Math.abs(den)<1e-12)throw new Error('Ongeldige hoeken');g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den}
   return [b.x-a.x+g*b.x,d.x-a.x+h*d.x,a.x,b.y-a.y+g*b.y,d.y-a.y+h*d.y,a.y,g,h]
 }
-// ISO 216 dimensions in millimetres. Use the actual rounded standard sizes,
-// not sqrt(2), so the output and PDF media box agree exactly.
-export const PAPER_MM={a0:[841,1189],a1:[594,841],a2:[420,594],a3:[297,420],a4:[210,297],a5:[148,210],a6:[105,148]};
-export function normalizePaper(format,fallback='a4'){return format==='original'||Object.hasOwn(PAPER_MM,format)?format:fallback}
-export function paperDimensions(format,landscape=false){
-  const mm=PAPER_MM[format];return mm?(landscape?[mm[1],mm[0]]:mm.slice()):null
-}
-// A paper format defines the outer sheet, never the aspect ratio of its content.
-export const GEOMETRY_VERSION=2;
-export function requiresRewarp(page){
-  return normalizePaper(page.format)!=='original'&&page.geometryVersion!==GEOMETRY_VERSION;
-}
-export function paperFitGeometry(naturalW,naturalH,maxSide,format){
-  const mm=paperDimensions(format,naturalW>naturalH);
-  let width,height;
-  if(mm){
-    // Use the smallest sheet containing the natural crop at its native
-    // resolution, subject to the selected resolution limit.
-    const factor=Math.min(maxSide/Math.max(...mm),Math.max(naturalW/mm[0],naturalH/mm[1]));
-    width=Math.max(2,Math.round(mm[0]*factor));height=Math.max(2,Math.round(mm[1]*factor));
-  }else{
-    const factor=Math.min(1,maxSide/Math.max(naturalW,naturalH));
-    width=Math.max(2,Math.round(naturalW*factor));height=Math.max(2,Math.round(naturalH*factor));
-  }
-  if(!mm)return {width,height,cw:width,ch:height,x:0,y:0};
-  const scale=Math.min(1,width/naturalW,height/naturalH);
-  const cw=Math.min(width,Math.max(2,Math.round(naturalW*scale))),ch=Math.min(height,Math.max(2,Math.round(naturalH*scale)));
-  return {width,height,cw,ch,x:Math.floor((width-cw)/2),y:Math.floor((height-ch)/2)};
-}
-export function warpDocument({data,width,height},quad,maxSide=2600,format="original"){
+export function warpDocument({data,width,height},quad,maxSide=2600){
   if(!validQuad(quad))throw new Error('De hoeken vormen geen geldige pagina.');
   const q=quad.map(p=>({x:p.x*(width-1),y:p.y*(height-1)}));
-  const naturalW=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),naturalH=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
-  const {width:w,height:h,cw,ch,x:ox,y:oy}=paperFitGeometry(naturalW,naturalH,maxSide,format);
-  // Normalized bounds survive resizing and restoring a saved base JPEG.
-  const content=(cw===w&&ch===h)?null:{x:ox/w,y:oy/h,w:cw/w,h:ch/h};
+  let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
+  const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));
   const M=homography(q),out=new Uint8ClampedArray(w*h*4);
-  if(content)out.fill(255);
-  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(cw-1),invH=1/(ch-1);
+  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);
   const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;
-  for(let y=0;y<ch;y++){
-    let k=((y+oy)*w+ox)*4;
+  let k=0;
+  for(let y=0;y<h;y++){
     const v=y*invH;
     let nx=M[1]*v+M[2],ny=M[4]*v+M[5],den=M[7]*v+1;
-    for(let x=0;x<cw;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){
+    for(let x=0;x<w;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){
       const sx=Math.max(0,Math.min(maxX,nx/den)),sy=Math.max(0,Math.min(maxY,ny/den));
       const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;
       const j=iy*stride+ix*4,jx=j+(ix<maxX?4:0),jy=j+(iy<maxY?stride:0),jxy=jy+(ix<maxX?4:0);
@@ -474,70 +361,26 @@ export function warpDocument({data,width,height},quad,maxSide=2600,format="origi
       out[k+3]=255;
     }
   }
-  return {data:out,width:w,height:h,content}
+  return {data:out,width:w,height:h}
 }
-// Bump whenever Auto or Zwart-wit changes, so previews and exports of older
-// scans can be rebuilt from the stored unfiltered source.
-export const FILTER_VERSION=3;
-export function requiresRefilter(page){
-  return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;
-}
-export function filterImage({data,width,height,content=null},mode){
-  // Filter only actual document pixels. Work in-place on the output copy,
-  // with an offset and stride, rather than allocate two more full rasters.
-  let ox=0,oy=0,w=width,h=height;
-  if(content){
-    const x=Math.max(0,Math.round(content.x*width)),y=Math.max(0,Math.round(content.y*height));
-    const cw=Math.min(width-x,Math.round((content.x+content.w)*width)-x),ch=Math.min(height-y,Math.round((content.y+content.h)*height)-y);
-    if(cw>0&&ch>0){ox=x;oy=y;w=cw;h=ch;}
-  }
-  const out=new Uint8ClampedArray(data),stride=width*4;
-  if(w!==width||h!==height){
-    out.fill(255,0,oy*stride);out.fill(255,(oy+h)*stride);
-    for(let y=oy;y<oy+h;y++){
-      out.fill(255,y*stride,(y*width+ox)*4);
-      out.fill(255,(y*width+ox+w)*4,(y+1)*stride);
-    }
-  }
-  const result={data:out,width,height,content};
-  if(mode==='color')return result;
-  const gray=new Uint8Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0,k=((y+oy)*width+ox)*4;x<w;x++,k+=4)gray[y*w+x]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
-  if(mode==='gray'){
-    for(let y=0;y<h;y++)for(let x=0,k=((y+oy)*width+ox)*4;x<w;x++,k+=4)out[k]=out[k+1]=out[k+2]=gray[y*w+x];
-    return result;
-  }
-  // Estimate the lighting over larger areas, not at individual characters
-  // or narrow printed bands. A high percentile deliberately ignores ink.
-  const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
+export function filterImage({data,width:w,height:h},mode){
+  const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};
+  const n=w*h,gray=new Uint8Array(n);
+  for(let i=0,k=0;i<n;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
+  if(mode==='gray'){for(let i=0,k=0;i<n;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}
+  // Local background estimation from high luminance percentile in blocks.
+  // Interpolation prevents block seams and preserves small text and color.
+  const block=Math.max(16,Math.round(Math.max(w,h)/24)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     hist.fill(0);let count=0;for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
-    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.90))
+    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.83))
   }
-  // Continuous, monotonic tone curve. The previous narrow curve mapped
-  // gray headers AND their dark text to black. Retain the full tonal range,
-  // keep antialiased letter edges thin, and never dilate ink into neighbors.
-  const bwCurve=new Uint8Array(1025);
-  if(mode==='bw')for(let j=0;j<=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));
   for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
     for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
-      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=((y+oy)*width+ox+x)*4;
-      if(mode==='bw'){
-        const ratio=gray[i]/Math.max(65,local);
-        const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];
-        out[k]=out[k+1]=out[k+2]=bw;
-      }else{
-        // A little more white on neutral paper highlights. Keep color in
-        // text, stamps, and photos; do not threshold faint gray print.
-        const factor=Math.min(2.4,249/Math.max(85,local));
-        const chroma=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2]);
-        const white=.55*clamp((gray[i]/Math.max(85,local)-.95)/.05,0,1)*clamp((30-chroma)/18,0,1);
-        for(let c=0;c<3;c++){
-          const value=clamp((data[k+c]*factor-128)*1.12+128);
-          out[k+c]=value+(255-value)*white;
-        }
-      }
+      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;
+      if(mode==='bw'){const bw=gray[i]<Math.max(45,local*.8-9)?0:255;out[k]=out[k+1]=out[k+2]=bw}
+      else {const factor=Math.min(2.4,245/Math.max(85,local));for(let c=0;c<3;c++)out[k+c]=clamp((data[k+c]*factor-128)*1.12+128)}
     }
   }
-  return result
+  return {data:out,width:w,height:h}
 }
