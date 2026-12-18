@@ -19,8 +19,12 @@ test('PWA manifest requests minimal-ui rather than immersive fullscreen, scoped 
     assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
     assert.ok(sw.includes(icon.src));
   }
-  assert.ok(sw.includes('icons/icoon.svg'));
-  assert.match(html,/<div class="brand-mark" id="brandMark"><img src="icons\/icoon.svg"/);
+  assert.ok(sw.includes('icons/icoon.svg?v='+pkg.version));
+  assert.ok(html.includes('src="icons/icoon.svg?v='+pkg.version+'"'));
+  assert.match(html,/<div class="brand-mark" id="brandMark"><img src="icons\/icoon.svg\?v=[^"]+"/);
+  assert.match(html,/<img src="icons\/icoon.svg\?v=[^"]+" alt="" width="32" height="32">/);
+  assert.match(html,/\.brand-mark\{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;/);
+  assert.match(html,/\.brand-mark img\{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain\}/);
   assert.match(html,/<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"\/><\/symbol>/);
   assert.ok(!html.includes('id="renameDialog"'));
   assert.ok(!html.includes('Alle beeldverwerking gebeurt lokaal.'));

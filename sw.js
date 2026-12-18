@@ -1,5 +1,5 @@
 // Increment this version on each published update.
-const CACHE='sumpel-scan-v0.1.14',FILES=['./','./index.html','./manifest.webmanifest?v=0.1.14','./icons/icon-192.png?v=0.1.14','./icons/icon-512.png?v=0.1.14','./icons/icoon.svg'];
+const CACHE='sumpel-scan-v0.1.16',FILES=['./','./index.html','./manifest.webmanifest?v=0.1.16','./icons/icon-192.png?v=0.1.16','./icons/icon-512.png?v=0.1.16','./icons/icoon.svg?v=0.1.16'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(url=>new Request(url,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('sumpel-scan-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{const req=event.request,url=new URL(req.url);if(req.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;event.respondWith((async()=>{const c=await caches.open(CACHE);if(req.mode==='navigate'){try{const response=await fetch(req,{cache:"no-store"});if(response.ok)await c.put(req,response.clone());return response}catch{return (await c.match(req))||(await c.match('./index.html'))||Response.error()}}return (await c.match(req))||fetch(req)})())});

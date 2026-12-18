@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.14
+# Sumpel Scanner — versie 0.1.16
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -160,6 +160,16 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.16
+
+- Het bijgewerkte, aangeleverde Sumpel Scanner-logo met de S wordt gebruikt in de appbalk en op het startscherm.
+- Zowel de SVG als de installatie-iconen zijn geregenereerd; versiegebonden URL’s bevorderen het verversen van de cache. De SVG zelf is ongewijzigd overgenomen.
+
+## Wijzigingen 0.1.15
+
+- Het logo in de appbalk heeft vaste afmetingen en wordt gecentreerd, zonder afsnijding.
+- De aangeleverde SVG en beide installatie-iconen blijven ongewijzigd.
 
 ## Wijzigingen 0.1.14
 
