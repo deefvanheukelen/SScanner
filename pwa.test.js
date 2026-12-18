@@ -21,7 +21,10 @@ test('PWA manifest is fullscreen, scoped to the GitHub project and caches the ap
   assert.ok(html.includes('href="manifest.webmanifest?v='+pkg.version+'"'));
   assert.ok(html.includes('src="js/app.js?v='+pkg.version+'"'));
   assert.ok(sw.includes('./js/vision.js?v='+pkg.version));
-  for(const id of ['installHome','installButton','installDialog','cropZoom'])assert.ok(html.includes('id="'+id+'"'));
+  for(const id of ['installHome','installButton','installDialog','cropStage','filterStage','filterPreview'])assert.ok(html.includes('id="'+id+'"'));
+  for(const id of ['cropZoom','cropPlus','cropMinus'])assert.ok(!html.includes('id="'+id+'"'));
+  assert.ok(html.includes('minmax(0,1fr) auto auto auto'));
+  assert.ok(app.includes('viewer.set(result)'));
   assert.ok(app.includes('beforeinstallprompt'));assert.ok(app.includes('appinstalled'));
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);

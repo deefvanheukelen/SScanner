@@ -1,4 +1,4 @@
-import {detect,drawScaled} from './images.js?v=0.1.3';
+import {detect,drawScaled} from './images.js?v=0.1.4';
 // Owns the media stream and the low-resolution live detection loop.
 export class CameraScanner {
   constructor({video,overlay,status,onCapture,onTorch}){

@@ -34,6 +34,37 @@ test('Larger user zoom permits panning to both original image boundaries',()=>{
 test('Phone magnifier is large and stays in the work area',async()=>{
   const {magnifierGeometry}=await import('../js/crop-editor.js');
   const g=magnifierGeometry(390,700,{x:40,y:40});
-  assert.ok(g.radius>=85&&g.zoom===5);
+  assert.ok(g.radius>=120&&g.zoom===8);
   assert.ok(g.x-g.radius>=0&&g.x+g.radius<=390&&g.y-g.radius>=0&&g.y+g.radius<=700);
+});
+
+test('Pinch-out can show the full photo, even when automatically focused on a tiny document',()=>{
+  const r=cropViewport(390,640,1920,1080,q,true,.001);
+  const fit=cropViewport(390,640,1920,1080,q,false);
+  assert.equal(r.scale,fit.scale);
+});
+test('Both editors draw into the stage at CSS-pixel size and support two-finger pinch',async()=>{
+  const {CropEditor,ImageViewer}=await import('../js/crop-editor.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame,devicePixelRatio:globalThis.devicePixelRatio};
+  globalThis.ResizeObserver=class{observe(){}};
+  globalThis.requestAnimationFrame=()=>1;
+  globalThis.devicePixelRatio=3;
+  try{
+    for(const Type of [CropEditor,ImageViewer]){
+      const stage={getBoundingClientRect:()=>({width:390,height:640,left:0,top:0})};
+      const calls=[];const ctx=new Proxy({}, {get:(o,k)=>o[k]??((...args)=>{if(k==='drawImage')calls.push(args)})});
+      const canvas={style:{},width:1,height:1,getContext:()=>ctx,addEventListener(){},setPointerCapture(){},hasPointerCapture(){return false}};
+      const viewer=new Type(canvas,stage),image={width:1920,height:1080};
+      viewer.set(image,Type===CropEditor?q:fullQuad(),Type===CropEditor);
+      assert.equal(canvas.style.width,'390px');assert.equal(canvas.style.height,'640px');
+      assert.equal(canvas.width,780);assert.equal(canvas.height,1280);
+      assert.equal(calls[0][0],image);assert.ok(calls[0][3]>=366);
+      const event=(id,x,y)=>({pointerId:id,clientX:x,clientY:y,preventDefault(){}});
+      const old=viewer.rect.scale,points=viewer.get();
+      viewer.down(event(1,140,320));viewer.down(event(2,250,320));viewer.move(event(2,325,320));
+      assert.ok(viewer.rect.scale>old);
+      assert.deepEqual(viewer.get(),points);
+      viewer.up(event(2,325,320));viewer.up(event(1,140,320));
+    }
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
 });

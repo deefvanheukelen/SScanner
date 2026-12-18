@@ -59,7 +59,7 @@ function grayAndGradient(data,w,h){
   return {g,hist,grad,sharpness:sharp/Math.max(1,interior)}
 }
 function edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;
-  for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j<=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx<w-1&&yy>0&&yy<h-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++;weakTotal+=Math.min(1,m/9);if(m>=5)weakCount++}}
+  for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j<=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx<w-1&&yy>0&&yy<h-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++;weakTotal+=Math.min(1,m/6);if(m>=2.7)weakCount++}}
   return {strength:total/92,coverage:count/92,weakStrength:weakTotal/92,weakCoverage:weakCount/92}
 }
 // A page edge usually separates lighter paper on the inside from its
@@ -94,10 +94,10 @@ function paperEvidence(q,g,w,h){
       const delta=(inner-outer)/k;
       if(delta>=10){positive++;sidePositive++}
       else if(delta<=-10)negative++;
-      if(delta>=3.8){weakPositive++;sideWeak++}else if(delta<=-3.8)weakNegative++;
+      if(delta>=2.2){weakPositive++;sideWeak++}else if(delta<=-2.2)weakNegative++;
     }
     if(sideCount>=9&&sidePositive/sideCount>=.35)strongSides++;
-    if(sideCount>=9&&sideWeak/sideCount>=.54)weakSides++;
+    if(sideCount>=9&&sideWeak/sideCount>=.60)weakSides++;
   }
   return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides};
 }
@@ -120,7 +120,7 @@ export function detectDocument({data,width:w,height:h}){
     const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative<=.27;
     // At low contrast, require consistent light-paper polarity along all
     // four edges, not merely a faint rectangle or a patch of wood grain.
-    const weak=weakCoverage>=.69&&weakStrength>=.46&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative<=.10&&!touches&&a>=.10;
+    const weak=weakCoverage>=.72&&weakStrength>=.36&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative<=.10&&!touches&&a>=.10;
     if(!strong&&!weak)return;
     const angles=quad.map((p,i)=>{const a=quad[(i+3)%4],b=quad[(i+1)%4];return Math.abs(((a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y))/(dist(a,p)*dist(b,p)))});
     const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore<.32||(!strong&&angleScore<.45))return;
@@ -133,7 +133,7 @@ export function detectDocument({data,width:w,height:h}){
   // shadowed portions of a page connected when the background is darker;
   // high percentile thresholds help with pale backgrounds and uneven light.
   const t=otsu(hist,n),p55=percentile(hist,n,.55),p80=percentile(hist,n,.8),mask=new Uint8Array(n);
-  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-2,p80-5,p80-7,p55-3].map(v=>Math.round(clamp(v))))];
+  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-1,p80-2,p80-4,p80-7,p55-1,p55-3].map(v=>Math.round(clamp(v))))];
   let passes=0;
   for(const threshold of ts){
     if(threshold<12||threshold>254)continue;
@@ -155,12 +155,21 @@ export function detectDocument({data,width:w,height:h}){
       const i=y*w+x;
       smooth[i]=(g[i-w-1]+g[i-w]+g[i-w+1]+g[i-1]+g[i]+g[i+1]+g[i+w-1]+g[i+w]+g[i+w+1])/9;
     }
-    mask.fill(0);
+    // First prefer sharper contours. If that fails, trace very faint lines,
+    // requiring the same four-sided, positive paper evidence above.
+    const softGrad=new Float32Array(n);
     for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
       const i=y*w+x,dx=smooth[i+1]-smooth[i-1],dy=smooth[i+w]-smooth[i-w];
-      if(dx*dx+dy*dy>=14.44){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}
+      softGrad[i]=dx*dx+dy*dy;
     }
-    components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace);
+    for(const limit of [14.44,4.0,2.25]){
+      mask.fill(0);
+      for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+        const i=y*w+x;if(softGrad[i]>=limit)mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1;
+      }
+      components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace);
+      if(bestScore>=.75)break;
+    }
   }
   return {quad:best,confidence:best?bestScore:0,sharpness}
 }

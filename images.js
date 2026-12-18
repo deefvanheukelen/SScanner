@@ -1,8 +1,8 @@
-import {detectDocument,warpDocument,filterImage} from './vision.js?v=0.1.3';
+import {detectDocument,warpDocument,filterImage} from './vision.js?v=0.1.4';
 const funcs={detect:detectDocument,warp:warpDocument,filter:filterImage};
 let worker=null,seq=0;const pending=new Map();
 try{
-  worker=new Worker(new URL('./vision-worker.js?v=0.1.3',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./vision-worker.js?v=0.1.4',import.meta.url),{type:'module'});
   worker.onmessage=({data:{id,result,error}})=>{
     const p=pending.get(id);if(!p)return;pending.delete(id);clearTimeout(p.timer);
     error?p.reject(new Error(error)):p.resolve(result);

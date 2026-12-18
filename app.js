@@ -1,21 +1,15 @@
-import {CameraScanner,cameraErrorMessage} from './camera.js?v=0.1.3';
-import {CropEditor} from './crop-editor.js?v=0.1.3';
-import {fullQuad} from './vision.js?v=0.1.3';
-import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate} from './images.js?v=0.1.3';
-import {readDraft,saveDraft} from './storage.js?v=0.1.3';
-import {exportPdf,safeName,downloadBlob} from './pdf.js?v=0.1.3';
+import {CameraScanner,cameraErrorMessage} from './camera.js?v=0.1.4';
+import {CropEditor,ImageViewer} from './crop-editor.js?v=0.1.4';
+import {fullQuad} from './vision.js?v=0.1.4';
+import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate} from './images.js?v=0.1.4';
+import {readDraft,saveDraft} from './storage.js?v=0.1.4';
+import {exportPdf,safeName,downloadBlob} from './pdf.js?v=0.1.4';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto'},editor:null,pdf:null,installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const editor=new CropEditor($('cropCanvas'));
-function syncCropZoom(){
-  $('cropZoom').textContent=editor.focused?'Overzicht':'Pagina';
-  $('cropZoom').setAttribute('aria-label',editor.focused?'Zoom uit naar de hele foto':'Zoom in op de geselecteerde pagina');
-}
-function setCrop(image,points,focused=true){editor.set(image,points,focused);syncCropZoom()}
-$('cropZoom').onclick=()=>{editor.toggleFocus();syncCropZoom()};
-$('cropPlus').onclick=()=>editor.zoomBy(1.45);
-$('cropMinus').onclick=()=>editor.zoomBy(1/1.45);
+const editor=new CropEditor($('cropCanvas'),$('cropStage'));
+const viewer=new ImageViewer($('filterPreview'),$('filterStage'));
+function setCrop(image,points,focused=true){editor.set(image,points,focused)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function busy(text){$('busyText').textContent=text;$('busy').hidden=false;working=true}
@@ -25,13 +19,13 @@ function show(name){
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   $('screenTitle').textContent=titles[name];$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
-  window.scrollTo(0,0);if(name==='home')renderHome();if(name==='crop')requestAnimationFrame(()=>editor.draw())
+  window.scrollTo(0,0);if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function persist(){if(!storageAvailable)return;saveDraft({name:state.name,pages:state.pages}).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.')})}
 function readSettings(){try{const s=JSON.parse(localStorage.getItem('sumpel-scan-settings')||'{}');state.settings={auto:s.auto===true,filter:filterNames[s.filter]?s.filter:'auto'}}catch{}}
 function saveSettings(){try{localStorage.setItem('sumpel-scan-settings',JSON.stringify(state.settings))}catch{}}
-function clearPreview(){const output=$('filterPreview');output.width=1;output.height=1;}
-function clearEditor(){detectRequest++;state.editor=null;clearPreview();editor.image=null;$('cropStatus').hidden=true;$('detectAgain').disabled=false}
+function clearPreview(){viewer.clear()}
+function clearEditor(){detectRequest++;state.editor=null;clearPreview();editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false}
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+name);s.append(u);return s}
 function pageButton(label,ico,fn,disabled=false,cls=''){const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;b.className=cls;b.append(icon(ico));b.addEventListener('click',fn);return b}
 function renderHome(){
@@ -94,15 +88,14 @@ async function searchCorners(){
 }
 async function editPage(index){await task('Pagina openen…',async()=>{
   const p=state.pages[index],source=await imageFromBlob(p.source),previewBase=await imageFromBlob(p.base,1280);
-  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:p.base,previewBase,filter:p.filter,turns:p.turns,index,final:p.image};show('filter');syncFilters();await preview()
+  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:p.base,previewBase,filter:p.filter,turns:p.turns,index,final:p.image};show('filter');viewer.set(state.editor.previewBase);syncFilters();await preview()
 })}
 function syncFilters(){document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===state.editor.filter)))}
 async function preview(){
   const e=state.editor;if(!e?.previewBase)return;
   const result=rotate(await filter(e.previewBase,e.filter),e.turns);
   // Paint directly to the preview canvas: no JPEG encoding / decoding round-trip.
-  const output=$('filterPreview');output.width=result.width;output.height=result.height;
-  output.getContext('2d').drawImage(result,0,0);
+  if(state.editor===e&&state.screen==='filter')viewer.set(result);
 }
 $('detectAgain').onclick=searchCorners;
 $('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
@@ -113,7 +106,7 @@ $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
   // rectification and JPEG files are produced later, when the user saves.
   e.previewBase=await cropPreview(e.source,points);
   e.points=points;e.base=null;e.baseBlob=null;e.final=null;
-  show('filter');syncFilters();await preview()
+  show('filter');viewer.set(state.editor.previewBase);syncFilters();await preview()
 });
 $('editCrop').onclick=()=>{show('crop');setCrop(state.editor.source,state.editor.points,true);$('cropStatus').hidden=true;$('detectAgain').disabled=false};
 $('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.final=null;syncFilters();await preview()})});

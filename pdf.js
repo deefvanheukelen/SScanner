@@ -1,4 +1,4 @@
-import {imageFromBlob,canvasBlob} from './images.js?v=0.1.3';
+import {imageFromBlob,canvasBlob} from './images.js?v=0.1.4';
 // Minimal standards-compliant PDF 1.4 writer: JPEG XObjects, page tree and
 // exact byte offsets. No server, third-party CDN or PDF library required.
 const enc=new TextEncoder(),ascii=s=>enc.encode(s);

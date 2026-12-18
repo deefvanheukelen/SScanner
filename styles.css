@@ -41,25 +41,6 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 @media(min-width:650px){.crop-tools{width:min(100%,760px)}}
 @media(max-height:500px){#cropScreen .crop-stage{min-height:100px}.crop-tools .button{min-height:40px}}
 
-/* Crop is now a separate edge-to-edge editor, not a small card inside
-   the standard application layout. Reserve only the bottom controls. */
-#cropScreen:not([hidden]){
-  position:fixed;inset:0;z-index:7;display:grid;
-  grid-template-rows:minmax(0,1fr) auto auto;
-  width:100%;height:100%;min-height:0;overflow:hidden;
-  padding-top:env(safe-area-inset-top);background:#26333e;
-}
-#cropScreen .crop-stage{width:100%;height:100%;min-height:0;max-width:none;position:relative;align-self:stretch}
-#cropCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#cropScreen .crop-tools{
-  width:100%;max-width:none;grid-template-columns:1fr .85fr 44px 44px 1.15fr;
-  gap:4px;padding:5px max(5px,env(safe-area-inset-right)) 5px max(5px,env(safe-area-inset-left));background:white;
-  align-self:stretch;
-}
-#cropScreen .crop-tools .button{min-height:44px;font-size:13px;padding:5px 2px}
-#cropScreen .crop-tools .zoom-key{font-size:25px;line-height:1}
-#cropScreen .bottom-bar{position:static;box-shadow:none;padding-top:5px;gap:6px}
-#cropScreen .bottom-bar .button{min-height:48px}
+/* The editor's critical layout lives in index.html to prevent an outdated
+   external stylesheet from changing preview dimensions. */
 .crop-status{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1;pointer-events:none;background:#132434dc;color:white;border-radius:20px;padding:6px 12px;font-size:13px;max-width:90%;text-align:center}
-.preview-stage canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;display:block}
-@media(min-width:650px){#cropScreen .crop-tools{grid-template-columns:repeat(5,minmax(0,1fr));padding-inline:max(12px,calc((100vw - 760px)/2))}}

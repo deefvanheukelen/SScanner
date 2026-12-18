@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.3
+# Sumpel Scanner — versie 0.1.4
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -41,12 +41,13 @@ cameratoegang: gebruik HTTPS via hosting.
    scherp herkend document wordt vanzelf opgenomen.
 3. Controleer de hoeken. Het uitsnijkader vergroot het gevonden document, maar
    de oorspronkelijke foto blijft intact. Het uitsnijdscherm vult het hele
-   appvenster. Met **+** en **−** kun je verder zoomen; sleep buiten een hoek
-   om de foto te verschuiven. De grotere loep vergroot 5× tijdens het slepen.
-   **Overzicht** toont de hele bronfoto, **Pagina** past de gekozen vierhoek
-   maximaal in het venster en **Alles** selecteert de gehele foto.
+   appvenster. Knijp met twee vingers om in en uit te zoomen en sleep buiten
+   een hoek om de foto te verschuiven. De grotere loep vergroot 8× tijdens
+   het slepen. Uitzoomen toont de hele bronfoto zonder de uitsnijhoeken te
+   wijzigen. **Alles** selecteert de gehele foto.
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
-   pagina. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
+   pagina die meteen schermvullend wordt getoond. Ook hier kun je knijpen
+   en verschuiven. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
 5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
    de volgorde te wijzigen; het potlood opent de bewerking opnieuw.
 6. Tik **PDF exporteren**, kies kwaliteit en formaat en download de PDF. A4
@@ -119,13 +120,28 @@ moeten blijven).
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: drieëntwintig Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 27 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.4
+
+- Eén beeldweergave die de echte afmetingen van de werkruimte gebruikt voor
+  uitsnijden en verbeteren; de canvas-resolutie is onafhankelijk van
+  de CSS-afmetingen, ook op schermen met hoge pixeldichtheid.
+- Beide beeldschermen vullen de beschikbare ruimte en ondersteunen pinch
+  met twee vingers en verschuiven. De drie losse zoomknoppen zijn verwijderd;
+  de uitsnijhoeken blijven ongewijzigd tijdens zoomen.
+- De gecorrigeerde scan verschijnt direct; de gekozen filter wordt daarna
+  toegepast. De loep is groter en vergroot tot 8× ten opzichte van de preview.
+- Gevoeligere herkenning van zwakke paginaranden, inclusief een test met vier
+  grijswaarden verschil. Donkere schaduwen worden nog steeds afgewezen.
+- 27 geautomatiseerde tests geslaagd; geen daadwerkelijke mobiele
+  browsertest mogelijk in de beschikbare testomgeving.
 
 ## Wijzigingen 0.1.3
 

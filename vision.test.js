@@ -99,3 +99,15 @@ test('Quick perspective preview keeps the same aspect ratio and full export rema
   assert.ok(Math.abs(preview.width/preview.height-full.width/full.height)<.002);
   assert.equal(data[0],220);
 });
+
+test('Recognizes an almost white-on-white page with just four brightness levels of contrast',()=>{
+  const r=detectDocument(shadowScene({ambient:231,noise:1}));assertPaper(r);assert.ok(r.confidence>=.62);
+});
+test('Rejects an extremely faint negative shadow rather than a paper edge',()=>{
+  const width=246,height=320,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const dark=x>=55&&x<=185&&y>=60&&y<=265?4:0;
+    const k=(y*width+x)*4;data[k]=data[k+1]=data[k+2]=235-dark+((x*19+y*13)%3-1);data[k+3]=255;
+  }
+  assert.equal(detectDocument({data,width,height}).quad,null);
+});
