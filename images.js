@@ -35,8 +35,8 @@ export async function imageFromBlob(blob,maxSide=3000){return drawScaled(await l
 function pixels(c){return c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height)}
 function fromPixels(p){const c=canvas(p.width,p.height);c.getContext('2d').putImageData(new ImageData(p.data,p.width,p.height),0,0);return c}
 export async function detect(source){return runPixels('detect',drawScaled(source,320))}
-export async function crop(source,quad){return fromPixels(await runPixels('warp',source,quad,2600))}
+export async function crop(source,quad,format='a4'){return fromPixels(await runPixels('warp',source,quad,2600,format))}
 // Screen preview only. Full-size perspective correction remains available for saving.
-export async function cropPreview(source,quad){const scaled=Math.max(source.width,source.height)<=1600?source:drawScaled(source,1600);return fromPixels(await runPixels('warp',scaled,quad,1280))}
+export async function cropPreview(source,quad,format='a4'){const scaled=Math.max(source.width,source.height)<=1600?source:drawScaled(source,1600);return fromPixels(await runPixels('warp',scaled,quad,1280,format))}
 export async function filter(source,mode){if(mode==='color')return source;return fromPixels(await runPixels('filter',source,mode))}
 export function rotate(source,turns=1){turns=((turns%4)+4)%4;if(!turns)return source;const c=canvas(turns%2?source.height:source.width,turns%2?source.width:source.height),ctx=c.getContext('2d');ctx.translate(c.width/2,c.height/2);ctx.rotate(turns*Math.PI/2);ctx.drawImage(source,-source.width/2,-source.height/2);return c}

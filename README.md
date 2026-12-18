@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.6
+# Sumpel Scanner — versie 0.1.7
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -46,12 +46,16 @@ cameratoegang: gebruik HTTPS via hosting.
    het slepen. Uitzoomen toont de hele bronfoto zonder de uitsnijhoeken te
    wijzigen. **Alles** selecteert de gehele foto.
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
-   pagina die meteen schermvullend wordt getoond. Ook hier kun je knijpen
+   pagina die meteen schermvullend wordt getoond. Kies A0–A6 of Geen formaat
+   voor de gemeten verhouding. A4 is standaard. Ook hier kun je knijpen
    en verschuiven. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
 5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
-   de volgorde te wijzigen; het potlood opent de bewerking opnieuw.
-6. Tik **PDF exporteren**, kies kwaliteit en formaat en download de PDF. A4
-   kiest automatisch een liggende of staande pagina en behoudt de verhoudingen.
+   de volgorde te wijzigen; het potlood opent de bewerking opnieuw. Tik op
+   de paginanaam om deze te wijzigen.
+6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
+   **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
+   en formaat (standaard Zoals gescand). De PDF krijgt exacte ISO-pagina-afmetingen
+   en de gecorrigeerde scan vult het blad zonder kunstmatige witte marge.
 7. Indien jouw browser bestanden kan delen, kun je ook **Delen** gebruiken:
    bij een nog niet gegenereerde PDF maakt de eerste tik het bestand aan; een
    tweede tik opent het deelmenu. Dit is nodig om browserbeveiliging rond
@@ -123,13 +127,29 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 32 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 36 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.7
+
+- A4 standaard; A0–A6 of Geen formaat instelbaar per pagina en als
+  standaard in Instellingen. Perspectiefcorrectie gebruikt de gekozen verhouding.
+  Liggende en staande oriëntatie worden automatisch bepaald.
+- PDF-export met exacte fysieke pagina-afmetingen, zonder toegevoegde marge.
+  Bij Geen formaat blijft de gemeten scanverhouding behouden en is de langste
+  PDF-zijde 297 mm. Ook gemengde paginaformaten zijn mogelijk.
+- Compacte onderste knoppen Foto en Pagina scannen; individuele PDF-knop op elke
+  paginakaart en PDF alle voor een document met meerdere pagina's.
+- Tik op de paginanaam om deze te wijzigen. De documentnaam blijft bewerkbaar.
+- Zwart-wit gebruikt een doorlopende grijswaardencorrectie in plaats van een
+  harde drempel, voor beter behoud van fijne en lichte tekst en lijnen.
+- Bestaande scans behouden hun originele foto en worden indien nodig opnieuw
+  gecorrigeerd bij het bewerken of exporteren. Alle 36 automatische tests slagen.
 
 ## Wijzigingen 0.1.6
 

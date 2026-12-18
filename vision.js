@@ -338,11 +338,24 @@ export function homography(q){
   if(Math.abs(dx3)+Math.abs(dy3)>1e-9){if(Math.abs(den)<1e-12)throw new Error('Ongeldige hoeken');g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den}
   return [b.x-a.x+g*b.x,d.x-a.x+h*d.x,a.x,b.y-a.y+g*b.y,d.y-a.y+h*d.y,a.y,g,h]
 }
-export function warpDocument({data,width,height},quad,maxSide=2600){
+// ISO 216 dimensions in millimetres. Use the actual rounded standard sizes,
+// not sqrt(2), so the output and PDF media box agree exactly.
+export const PAPER_MM={a0:[841,1189],a1:[594,841],a2:[420,594],a3:[297,420],a4:[210,297],a5:[148,210],a6:[105,148]};
+export function normalizePaper(format,fallback='a4'){return format==='original'||Object.hasOwn(PAPER_MM,format)?format:fallback}
+export function paperDimensions(format,landscape=false){
+  const mm=PAPER_MM[format];return mm?(landscape?[mm[1],mm[0]]:mm.slice()):null
+}
+export function warpDocument({data,width,height},quad,maxSide=2600,format="original"){
   if(!validQuad(quad))throw new Error('De hoeken vormen geen geldige pagina.');
   const q=quad.map(p=>({x:p.x*(width-1),y:p.y*(height-1)}));
   let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
-  const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));
+  const dimensions=paperDimensions(format,w>h);
+  if(dimensions){
+    const long=Math.min(maxSide,Math.max(w,h)),factor=long/Math.max(...dimensions);
+    w=Math.max(2,Math.round(dimensions[0]*factor));h=Math.max(2,Math.round(dimensions[1]*factor));
+  }else{
+    const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));
+  }
   const M=homography(q),out=new Uint8ClampedArray(w*h*4);
   const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);
   const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;
@@ -370,7 +383,7 @@ export function filterImage({data,width:w,height:h},mode){
   if(mode==='gray'){for(let i=0,k=0;i<n;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}
   // Local background estimation from high luminance percentile in blocks.
   // Interpolation prevents block seams and preserves small text and color.
-  const block=Math.max(16,Math.round(Math.max(w,h)/24)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
+  const block=Math.max(16,Math.round(Math.max(w,h)/(mode==='bw'?32:24))),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     hist.fill(0);let count=0;for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
     bg[by*cols+bx]=Math.max(65,percentile(hist,count,.83))
@@ -378,7 +391,16 @@ export function filterImage({data,width:w,height:h},mode){
   for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
     for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
       const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;
-      if(mode==='bw'){const bw=gray[i]<Math.max(45,local*.8-9)?0:255;out[k]=out[k+1]=out[k+2]=bw}
+      if(mode==='bw'){
+        // White paper, black ink, and a continuous grayscale ramp for faint
+        // text/line edges. A hard threshold erased light-grey fine print.
+        const center=gray[i],near=(gray[x>0?i-1:i]+gray[x<w-1?i+1:i]+gray[y>0?i-w:i]+gray[y<h-1?i+w:i])/4;
+        const darkness=Math.max(0,local-center)+Math.max(0,near-center)*.42;
+        const relative=darkness/Math.max(65,local);
+        const ink=clamp((relative-.010)/.185,0,1);
+        const bw=Math.round(255*(1-Math.pow(ink,.78)));
+        out[k]=out[k+1]=out[k+2]=bw;
+      }
       else {const factor=Math.min(2.4,245/Math.max(85,local));for(let c=0;c<3;c++)out[k+c]=clamp((data[k+c]*factor-128)*1.12+128)}
     }
   }
