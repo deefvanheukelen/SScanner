@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.10
+# Sumpel Scanner — versie 0.1.11
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -37,15 +37,19 @@ cameratoegang: gebruik HTTPS via hosting.
 
 1. Tik **Scannen** en kies **Eén pagina** of **Meerdere pagina's**.
    Houd een blad op een contrasterende achtergrond met
-   alle vier de hoeken in beeld. Kijk of een groene contour verschijnt.
+   alle vier de hoeken in beeld. De camera toont geen uitsnijkader; de
+   interne randdetectie blijft actief voor automatische opname.
 2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
    scherp herkend document wordt vanzelf opgenomen.
-3. Controleer de hoeken. Het uitsnijkader vergroot het gevonden document, maar
+3. Controleer het automatisch voorgestelde uitsnijkader. Versleep de vier
+   ronde hoeken of sleep een zijde via de lijn of het langwerpige handvat.
+   Een zijde verschuift parallel aan zichzelf. Het uitsnijkader vergroot
+   het gevonden document, maar
    de oorspronkelijke foto blijft intact. Het zoompercentage verschijnt tijdens
    het knijpen bovenaan beide voorbeeldschermen (100% is de startweergave).
    Het uitsnijdscherm vult het hele
    appvenster. Knijp met twee vingers om in en uit te zoomen en sleep buiten
-   een hoek om de foto te verschuiven. De grotere loep vergroot 8× tijdens
+   het kader en de handvatten om de foto te verschuiven. De grotere loep vergroot 8× tijdens
    het slepen. Uitzoomen toont de hele bronfoto zonder de uitsnijhoeken te
    wijzigen. **Alles** selecteert de gehele foto. **Annuleren** gaat direct
    terug naar de camera (of naar het vorige scherm bij een geïmporteerde foto
@@ -53,8 +57,9 @@ cameratoegang: gebruik HTTPS via hosting.
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
    pagina die meteen schermvullend wordt getoond. Pas hier is de keuze uit
    A0–A6 of **Origineel** beschikbaar. Standaard blijft de gemeten verhouding
-   behouden; een ander standaardformaat kan in de instellingen voor na het
-   bevestigen van de crop gekozen worden. Ook hier kun je knijpen
+   behouden; bij A0–A6 wordt de scan in verhouding op het gekozen blad
+   geplaatst, met witte opvulling waar nodig. Een ander standaardformaat
+   kan in de instellingen voor na het bevestigen van de crop gekozen worden. Ook hier kun je knijpen
    en verschuiven. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
 5. Tik **Opslaan**. Bij één pagina keer je terug naar het overzicht; bij meerdere
    pagina's opent de camera opnieuw totdat je via de terugpijl teruggaat.
@@ -68,7 +73,8 @@ cameratoegang: gebruik HTTPS via hosting.
    circa 100 dpi. De werkelijke resolutie (pixels en dpi) staat na exporteren op
    het scherm. Bij een kleine bron worden geen pixels kunstmatig toegevoegd.
    De PDF krijgt exacte ISO-pagina-afmetingen
-   en de gecorrigeerde scan vult het blad zonder kunstmatige witte marge.
+   en de gecorrigeerde scan wordt zonder rekken of afsnijden gecentreerd,
+   met witte ruimte waar de verhoudingen verschillen.
 7. Indien jouw browser bestanden kan delen, kun je ook **Delen** gebruiken:
    bij een nog niet gegenereerde PDF maakt de eerste tik het bestand aan; een
    tweede tik opent het deelmenu. Dit is nodig om browserbeveiliging rond
@@ -141,13 +147,35 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 54 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 61 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.11
+
+- De crop bepaalt de beeldverhouding; het gekozen A-formaat bepaalt alleen
+  het papier. De inhoud wordt proportioneel gecentreerd met witte ruimte.
+  Er is geen extra uitsnijding of kunstmatige vergroting van de bronpixels.
+  De resolutielimieten blijven behouden, en de verbeterfilters behandelen
+  enkel het beeld binnen de opvulling.
+- Het PDF-bestand gebruikt exacte ISO-pagina-afmetingen en schaalt het beeld
+  proportioneel. Oudere A-formaatpagina's worden bij bewerking of PDF-export
+  opnieuw uit de oorspronkelijke foto opgebouwd.
+- Tijdens live cameragebruik verschijnt geen kader. Het automatisch gevonden
+  kader verschijnt pas bij de genomen foto. De interne automatische opname
+  blijft gewoon werken.
+- Naast de vier hoeken zijn ook alle vier zijden versleepbaar, herkenbaar aan
+  hun langwerpige handvatten. Een zijde blijft parallel en kan niet door een
+  tegenoverliggende zijde worden gesleept. Pinchen blijft de zoom bedienen.
+- Getest: 61 automatische tests, waaronder verhoudingen van afwijkende
+  crops, witte opvulling, filters, PDF-afmetingen, zijdelingse
+  verplaatsingen, hoekbediening en pinchen. Een afzonderlijke PDF-rendering
+  met PyMuPDF bevestigt de fysieke A4-afmetingen, witte marge en behoud van
+  de verhoudingen.
 
 ## Wijzigingen 0.1.10
 

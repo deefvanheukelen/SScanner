@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CAMERA_CONSTRAINTS,stillSettings,chooseCapture} from '../js/camera.js';
+import {CAMERA_CONSTRAINTS,stillSettings,chooseCapture,CameraScanner} from '../js/camera.js';
 import {SOURCE_SIDE,MASTER_SIDE} from '../js/images.js';
-import {fullQuad,warpDocument,FILTER_VERSION} from '../js/vision.js';
+import {fullQuad,warpDocument,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp} from '../js/vision.js';
 import {QUALITY,pdfResolution,needsSourceRebuild} from '../js/pdf.js';
 
 test('Camera prefers a high-resolution rear-camera stream without requiring unsupported dimensions',()=>{
@@ -32,7 +32,7 @@ test('Missing, failed or smaller native photo falls back to the already captured
   }
 });
 test('High always rebuilds from source instead of embedded preview or 2600px master',()=>{
-  const page={format:'a4',filter:'auto',filterVersion:FILTER_VERSION};
+  const page={format:'a4',filter:'auto',filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION};
   assert.ok(QUALITY.high.size>MASTER_SIDE);
   assert.equal(needsSourceRebuild(page,'high','a4'),true);
   assert.equal(needsSourceRebuild(page,'normal','a4'),false);
@@ -57,4 +57,18 @@ test('Low-resolution old source is not artificially enlarged in high-quality out
   assert.ok(pdfResolution(high.width,high.height,'a4').dpi<150);
   assert.equal(pdfResolution(3508,2480,'a4').dpi,300);
   assert.equal(pdfResolution(1000,2000,'original').dpi,171);
+});
+
+test('Live detection retains corners without painting them on the camera',()=>{
+  const overlay={hidden:false,getContext(){throw Error('Live overlay must not be drawn')}};
+  const scanner=new CameraScanner({video:{},overlay});
+  scanner.quad=fullQuad();scanner.paint();
+  assert.equal(overlay.hidden,true);assert.deepEqual(scanner.quad,fullQuad());
+});
+test('Older forced-format pages are rebuilt from their original photos, even at normal quality',()=>{
+  const page={format:'a4',filter:'color'};
+  assert.equal(requiresRewarp(page),true);
+  assert.equal(needsSourceRebuild(page,'normal','a4'),true);
+  assert.equal(needsSourceRebuild({...page,geometryVersion:GEOMETRY_VERSION},'normal','a4'),false);
+  assert.equal(requiresRewarp({...page,format:'original'}),false);
 });

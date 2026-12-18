@@ -1,5 +1,5 @@
 import {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled,SOURCE_SIDE,MASTER_SIDE} from './images.js';
-import {normalizePaper,paperDimensions,requiresRefilter} from './vision.js';
+import {normalizePaper,paperDimensions,requiresRefilter,requiresRewarp} from './vision.js';
 // Minimal standards-compliant PDF 1.4 writer: JPEG XObjects, page tree and
 // exact byte offsets. No server, third-party CDN or PDF library required.
 const enc=new TextEncoder(),ascii=s=>enc.encode(s);
@@ -19,10 +19,11 @@ export function buildPdf(images,paper='a4'){
     let pw,ph;
     if(dimensions){pw=dimensions[0]*mmToPt;ph=dimensions[1]*mmToPt}
     else{const max=297*mmToPt,scale=max/Math.max(width,height);pw=width*scale;ph=height*scale}
-    // The scan is already projectively corrected to the selected ratio.
-    // Fill the complete physical sheet without artificial white margins.
-    const fmt=n=>n.toFixed(5);
-    const stream='q\n'+fmt(pw)+' 0 0 '+fmt(ph)+' 0 0 cm\n/Im0 Do\nQ\n';
+    // Uniform scaling also protects old or externally supplied rasters.
+    // PDF pages are always the exact selected physical paper size.
+    const scale=Math.min(pw/width,ph/height),iw=width*scale,ih=height*scale;
+    const fmt=n=>Math.max(0,n).toFixed(5);
+    const stream='q\n1 g\n0 0 '+fmt(pw)+' '+fmt(ph)+' re f\n'+fmt(iw)+' 0 0 '+fmt(ih)+' '+fmt((pw-iw)/2)+' '+fmt((ph-ih)/2)+' cm\n/Im0 Do\nQ\n';
     obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+fmt(pw)+' '+fmt(ph)+'] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');
     obj(id+1,['<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream']);
     obj(id+2,'<< /Length '+ascii(stream).length+' >>\nstream\n'+stream+'endstream');
@@ -37,7 +38,7 @@ export function pdfResolution(width,height,format){
   return {width,height,dpi:Math.round(Math.min(width*25.4/mm[0],height*25.4/mm[1])),format};
 }
 export function needsSourceRebuild(page,quality,format){
-  return quality==='high'||page.format!==format||requiresRefilter(page);
+  return quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
 }
 export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
   const options=QUALITY[quality]||QUALITY.normal,images=[];

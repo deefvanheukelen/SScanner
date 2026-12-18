@@ -347,25 +347,44 @@ export function normalizePaper(format,fallback='a4'){return format==='original'|
 export function paperDimensions(format,landscape=false){
   const mm=PAPER_MM[format];return mm?(landscape?[mm[1],mm[0]]:mm.slice()):null
 }
+// A paper format defines the outer sheet, never the aspect ratio of its content.
+export const GEOMETRY_VERSION=2;
+export function requiresRewarp(page){
+  return normalizePaper(page.format)!=='original'&&page.geometryVersion!==GEOMETRY_VERSION;
+}
+export function paperFitGeometry(naturalW,naturalH,maxSide,format){
+  const mm=paperDimensions(format,naturalW>naturalH);
+  let width,height;
+  if(mm){
+    // Use the smallest sheet containing the natural crop at its native
+    // resolution, subject to the selected resolution limit.
+    const factor=Math.min(maxSide/Math.max(...mm),Math.max(naturalW/mm[0],naturalH/mm[1]));
+    width=Math.max(2,Math.round(mm[0]*factor));height=Math.max(2,Math.round(mm[1]*factor));
+  }else{
+    const factor=Math.min(1,maxSide/Math.max(naturalW,naturalH));
+    width=Math.max(2,Math.round(naturalW*factor));height=Math.max(2,Math.round(naturalH*factor));
+  }
+  if(!mm)return {width,height,cw:width,ch:height,x:0,y:0};
+  const scale=Math.min(1,width/naturalW,height/naturalH);
+  const cw=Math.min(width,Math.max(2,Math.round(naturalW*scale))),ch=Math.min(height,Math.max(2,Math.round(naturalH*scale)));
+  return {width,height,cw,ch,x:Math.floor((width-cw)/2),y:Math.floor((height-ch)/2)};
+}
 export function warpDocument({data,width,height},quad,maxSide=2600,format="original"){
   if(!validQuad(quad))throw new Error('De hoeken vormen geen geldige pagina.');
   const q=quad.map(p=>({x:p.x*(width-1),y:p.y*(height-1)}));
-  let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
-  const dimensions=paperDimensions(format,w>h);
-  if(dimensions){
-    const long=Math.min(maxSide,Math.max(w,h)),factor=long/Math.max(...dimensions);
-    w=Math.max(2,Math.round(dimensions[0]*factor));h=Math.max(2,Math.round(dimensions[1]*factor));
-  }else{
-    const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));
-  }
+  const naturalW=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),naturalH=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
+  const {width:w,height:h,cw,ch,x:ox,y:oy}=paperFitGeometry(naturalW,naturalH,maxSide,format);
+  // Normalized bounds survive resizing and restoring a saved base JPEG.
+  const content=(cw===w&&ch===h)?null:{x:ox/w,y:oy/h,w:cw/w,h:ch/h};
   const M=homography(q),out=new Uint8ClampedArray(w*h*4);
-  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);
+  if(content)out.fill(255);
+  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(cw-1),invH=1/(ch-1);
   const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;
-  let k=0;
-  for(let y=0;y<h;y++){
+  for(let y=0;y<ch;y++){
+    let k=((y+oy)*w+ox)*4;
     const v=y*invH;
     let nx=M[1]*v+M[2],ny=M[4]*v+M[5],den=M[7]*v+1;
-    for(let x=0;x<w;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){
+    for(let x=0;x<cw;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){
       const sx=Math.max(0,Math.min(maxX,nx/den)),sy=Math.max(0,Math.min(maxY,ny/den));
       const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;
       const j=iy*stride+ix*4,jx=j+(ix<maxX?4:0),jy=j+(iy<maxY?stride:0),jxy=jy+(ix<maxX?4:0);
@@ -376,7 +395,7 @@ export function warpDocument({data,width,height},quad,maxSide=2600,format="origi
       out[k+3]=255;
     }
   }
-  return {data:out,width:w,height:h}
+  return {data:out,width:w,height:h,content}
 }
 // Bump whenever Auto or Zwart-wit changes, so previews and exports of older
 // scans can be rebuilt from the stored unfiltered source.
@@ -384,11 +403,31 @@ export const FILTER_VERSION=3;
 export function requiresRefilter(page){
   return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;
 }
-export function filterImage({data,width:w,height:h},mode){
-  const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};
-  const n=w*h,gray=new Uint8Array(n);
-  for(let i=0,k=0;i<n;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
-  if(mode==='gray'){for(let i=0,k=0;i<n;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}
+export function filterImage({data,width,height,content=null},mode){
+  // Filter only actual document pixels. Work in-place on the output copy,
+  // with an offset and stride, rather than allocate two more full rasters.
+  let ox=0,oy=0,w=width,h=height;
+  if(content){
+    const x=Math.max(0,Math.round(content.x*width)),y=Math.max(0,Math.round(content.y*height));
+    const cw=Math.min(width-x,Math.round((content.x+content.w)*width)-x),ch=Math.min(height-y,Math.round((content.y+content.h)*height)-y);
+    if(cw>0&&ch>0){ox=x;oy=y;w=cw;h=ch;}
+  }
+  const out=new Uint8ClampedArray(data),stride=width*4;
+  if(w!==width||h!==height){
+    out.fill(255,0,oy*stride);out.fill(255,(oy+h)*stride);
+    for(let y=oy;y<oy+h;y++){
+      out.fill(255,y*stride,(y*width+ox)*4);
+      out.fill(255,(y*width+ox+w)*4,(y+1)*stride);
+    }
+  }
+  const result={data:out,width,height,content};
+  if(mode==='color')return result;
+  const gray=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0,k=((y+oy)*width+ox)*4;x<w;x++,k+=4)gray[y*w+x]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
+  if(mode==='gray'){
+    for(let y=0;y<h;y++)for(let x=0,k=((y+oy)*width+ox)*4;x<w;x++,k+=4)out[k]=out[k+1]=out[k+2]=gray[y*w+x];
+    return result;
+  }
   // Estimate the lighting over larger areas, not at individual characters
   // or narrow printed bands. A high percentile deliberately ignores ink.
   const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
@@ -403,7 +442,7 @@ export function filterImage({data,width:w,height:h},mode){
   if(mode==='bw')for(let j=0;j<=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));
   for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
     for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
-      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;
+      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=((y+oy)*width+ox+x)*4;
       if(mode==='bw'){
         const ratio=gray[i]/Math.max(65,local);
         const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];
@@ -421,5 +460,5 @@ export function filterImage({data,width:w,height:h},mode){
       }
     }
   }
-  return {data:out,width:w,height:h}
+  return result
 }

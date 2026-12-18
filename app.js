@@ -1,13 +1,13 @@
 import {CameraScanner,cameraErrorMessage} from './camera.js';
 import {CropEditor,ImageViewer} from './crop-editor.js';
-import {fullQuad,normalizePaper,FILTER_VERSION,requiresRefilter} from './vision.js';
+import {fullQuad,normalizePaper,FILTER_VERSION,requiresRefilter,GEOMETRY_VERSION,requiresRewarp} from './vision.js';
 import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
 import {readDraft,saveDraft} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},scanMode:'single',editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.10';
+const APP_VERSION='0.1.11';
 let renameIndex=null;
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
 const viewer=new ImageViewer($('filterStage'),$('filterPreview'),null,$('filterZoomValue'));
@@ -114,14 +114,14 @@ async function searchCorners(){
     // background detection completes after the user starts editing.
     if(request!==detectRequest||state.editor!==e||state.screen!=='crop'||revision!==editor.revision)return;
     if(r.quad&&r.confidence>=.62)setCrop(e.source,r.quad,true);
-    else message('Geen duidelijke paginaranden gevonden. Versleep de hoeken.');
-  }catch(e){if(request===detectRequest&&state.screen==='crop')message('Randen herkennen niet gelukt. Versleep de hoeken.')}
+    else message('Geen duidelijke paginaranden gevonden. Versleep de hoeken of zijden.');
+  }catch(e){if(request===detectRequest&&state.screen==='crop')message('Randen herkennen niet gelukt. Versleep de hoeken of zijden.')}
   finally{if(request===detectRequest){status.hidden=true;$('detectAgain').disabled=false}}
 }
 async function editPage(index){setScanMenu(false);await task('Pagina openen…',async()=>{
-  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format;
-  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE);
-  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:legacy?null:p.base,previewBase,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter',final:legacy||requiresRefilter(p)?null:p.image};
+  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format||requiresRewarp(p);
+  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE,p.content||null);
+  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:legacy?null:p.base,content:legacy?null:p.content||null,previewBase,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter',final:legacy||requiresRefilter(p)?null:p.image};
   show('filter');viewer.set(rotate(previewBase,state.editor.turns));syncPaper();syncFilters();await preview()
 })}
 function syncPaper(){if(state.editor)$('filterPaper').value=state.editor.format}
@@ -165,14 +165,14 @@ $('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.t
 $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
   const e=state.editor;
   if(!e.sourceBlob)e.sourceBlob=await canvasBlob(e.source,.98);
-  if(!e.baseBlob){e.base=await crop(e.source,e.points,e.format);e.baseBlob=await canvasBlob(e.base,.96)}
+  if(!e.baseBlob){e.base=await crop(e.source,e.points,e.format);e.content=e.base.scanContent||null;e.baseBlob=await canvasBlob(e.base,.96)}
   let image=e.final;
   if(!image){
-    const base=e.base||await imageFromBlob(e.baseBlob,2600);
+    const base=e.base||await imageFromBlob(e.baseBlob,2600,e.content||null);
     image=await canvasBlob(rotate(await filter(base,e.filter),e.turns),.95);
   }
   const thumb=await canvasBlob(await imageFromBlob(image,260),.77);
-  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,base:e.baseBlob,image,thumb,filter:e.filter,filterVersion:FILTER_VERSION,format:e.format,name:e.name||'',turns:e.turns};
+  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,base:e.baseBlob,image,thumb,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,content:e.content||null,format:e.format,name:e.name||'',turns:e.turns};
   if(e.index===null)state.pages.push(p);else state.pages[e.index]=p;
   const continueScanning=e.index===null&&e.origin==='camera'&&state.scanMode==='multiple';
   invalidatePdf();persist();

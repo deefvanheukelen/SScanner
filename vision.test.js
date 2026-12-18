@@ -152,7 +152,7 @@ test('Every selected ISO paper format rectifies to its exact aspect ratio within
   assert.equal(original.width,419);assert.equal(original.height,679);
   assert.equal(normalizePaper(undefined),'a4');assert.equal(paperDimensions('original'),null);
 });
-test('PDF media boxes have exact ISO dimensions and the scan occupies the entire page',async()=>{
+test('PDF media boxes have exact ISO dimensions and uniformly fit content inside the page',async()=>{
   for(const [format,[w,h]] of Object.entries(PAPER_MM)){
     const images=[{bytes:new Uint8Array([255,216,255,217]),width:210,height:297,format},{bytes:new Uint8Array([255,216,255,217]),width:297,height:210,format}];
     const txt=await buildPdf(images,'scan').text();
@@ -162,8 +162,14 @@ test('PDF media boxes have exact ISO dimensions and the scan occupies the entire
     assert.ok(Math.abs(boxes[0][1]*25.4/72-h)<.00001);
     assert.ok(Math.abs(boxes[1][0]*25.4/72-h)<.00001);
     assert.ok(Math.abs(boxes[1][1]*25.4/72-w)<.00001);
-    const matrices=[...txt.matchAll(/([\d.]+) 0 0 ([\d.]+) 0 0 cm/g)].map(m=>m.slice(1).map(Number));
-    assert.deepEqual(matrices,boxes);
+    const matrices=[...txt.matchAll(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/g)].map(m=>m.slice(1).map(Number));
+    assert.equal(matrices.length,2);
+    for(const [i,[iw,ih,x,y]] of matrices.entries()){
+      assert.ok(Math.abs(iw/ih-images[i].width/images[i].height)<1e-6);
+      assert.ok(Math.abs(iw+2*x-boxes[i][0])<.00003);
+      assert.ok(Math.abs(ih+2*y-boxes[i][1])<.00003);
+      assert.ok(x<.00001||y<.00001,'at least one dimension fills the page');
+    }
   }
   const original=await buildPdf([{bytes:new Uint8Array([255,216,255,217]),width:300,height:100,format:'original'}],'scan').text();
   const [,w,h]=original.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
@@ -230,5 +236,69 @@ test('Free detection and default perspective correction accept long receipts, la
     assert.ok(Math.abs(rect.width/rect.height-ratio)<.035,'free ratio');
     const a4=warpDocument(input,r.quad,2600,'a4');
     assert.ok(Math.abs(a4.width/a4.height-(a4.width>a4.height?297/210:210/297))<.025,'A4 only after explicit choice');
+  }
+});
+
+function stripedInput(width,height){
+  const data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const k=(y*width+x)*4;
+    data.set([x%11===0?45:180,y%17===0?60:165,110,255],k);
+  }
+  return {data,width,height};
+}
+function contentBounds(out){
+  const c=out.content;
+  return c?{x:Math.round(c.x*out.width),y:Math.round(c.y*out.height),w:Math.round(c.w*out.width),h:Math.round(c.h*out.height)}:{x:0,y:0,w:out.width,h:out.height};
+}
+function extractContent(out){
+  const {x,y,w,h}=contentBounds(out),data=new Uint8ClampedArray(w*h*4);
+  for(let j=0;j<h;j++)data.set(out.data.subarray(((y+j)*out.width+x)*4,((y+j)*out.width+x+w)*4),j*w*4);
+  return data;
+}
+function assertWhiteMargins(out){
+  const {x,y,w,h}=contentBounds(out);
+  for(let j=0;j<out.height;j++)for(let i=0;i<out.width;i++){
+    if(i>=x&&i<x+w&&j>=y&&j<y+h)continue;
+    const k=(j*out.width+i)*4;
+    assert.equal(out.data[k],255);assert.equal(out.data[k+1],255);assert.equal(out.data[k+2],255);assert.equal(out.data[k+3],255);
+  }
+}
+test('A-series fits narrow, wide and square crops without losing available source pixels or distorting them',()=>{
+  for(const [width,height] of [[121,401],[401,121],[205,205],[301,201],[201,301]]){
+    const input=stripedInput(width,height),original=warpDocument(input,fullQuad(),1000,'original');
+    for(const [format,mm] of Object.entries(PAPER_MM)){
+      const out=warpDocument(input,fullQuad(),1000,format),c=contentBounds(out);
+      const landscape=width>height,ratio=landscape?mm[1]/mm[0]:mm[0]/mm[1];
+      assert.ok(Math.abs(out.width-ratio*out.height)<1.5);
+      assert.equal(c.w,original.width);assert.equal(c.h,original.height);
+      assert.ok(Math.abs(out.width-c.w-2*c.x)<=1&&Math.abs(out.height-c.h-2*c.y)<=1);
+      assert.deepEqual(extractContent(out),original.data,'native content pixels unchanged '+format);
+      assertWhiteMargins(out);
+    }
+  }
+});
+test('When a resolution cap is necessary, the scan shrinks uniformly and added white space does not affect filtering',()=>{
+  for(const [w,h] of [[700,700],[350,700],[700,350]]){
+    const source=stripedInput(w,h),padded=warpDocument(source,fullQuad(),320,'a4'),c=contentBounds(padded);
+    assert.equal(Math.max(padded.width,padded.height),320);
+    assert.ok(Math.abs(c.w-c.h*(w-1)/(h-1))<=1.5);
+    assertWhiteMargins(padded);
+    const raw={data:extractContent(padded),width:c.w,height:c.h};
+    for(const mode of ['auto','gray','bw','color']){
+      const result=filterImage(padded,mode);
+      assertWhiteMargins(result);
+      assert.deepEqual(extractContent(result),filterImage(raw,mode).data);
+    }
+  }
+});
+test('PDF writer never stretches a wide or square picture onto an ISO sheet',async()=>{
+  for(const [width,height] of [[1000,300],[300,1000],[600,600]]){
+    const txt=await buildPdf([{bytes:new Uint8Array([255,216,255,217]),width,height,format:'a4'}],'scan').text();
+    const [pw,ph]=txt.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/).slice(1).map(Number);
+    const [iw,ih,x,y]=txt.match(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/).slice(1).map(Number);
+    assert.ok(Math.abs(iw/ih-width/height)<1e-6);
+    assert.ok(Math.abs(2*x+iw-pw)<.00003&&Math.abs(2*y+ih-ph)<.00003);
+    assert.ok(x>0||y>0);assert.match(txt,/1 g\n0 0 [\d.]+ [\d.]+ re f/);
   }
 });

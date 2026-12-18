@@ -63,12 +63,8 @@ export class CameraScanner {
     if(this.active&&token===this.token&&!this.capturing)this.timer=setTimeout(()=>this.loop(token),120)
   }
   paint(){
-    const c=this.overlay,r=c.getBoundingClientRect(),dpr=Math.min(globalThis.devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
-    if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;const ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);
-    const vw=this.video.videoWidth,vh=this.video.videoHeight;if(!this.quad||!vw||!vh)return;
-    const scale=Math.min(w/vw,h/vh),dw=vw*scale,dh=vh*scale,ox=(w-dw)/2,oy=(h-dh)/2;
-    ctx.beginPath();this.quad.forEach((p,i)=>{const x=ox+p.x*dw,y=oy+p.y*dh;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle='rgba(40,221,145,.13)';ctx.fill();ctx.strokeStyle='#42e29b';ctx.lineWidth=3*dpr;ctx.stroke();
-    this.quad.forEach(p=>{ctx.beginPath();ctx.arc(ox+p.x*dw,oy+p.y*dh,4*dpr,0,Math.PI*2);ctx.fillStyle='#42e29b';ctx.fill()})
+    // Edges are used internally for capture, but only shown in the crop editor.
+    this.overlay.hidden=true;
   }
   async capture(){
     if(!this.active||this.capturing||!this.video.videoWidth||!this.video.videoHeight)return;

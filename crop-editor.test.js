@@ -57,7 +57,8 @@ function mockElements(){
   children.push(raster,overlay);
   const image={width:1920,height:1080,style:{},classList:{add(){}},remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1)},toBlob(callback){this.completeEncoding=()=>callback(new Blob(['raster'],{type:'image/jpeg'}))}};
   function touch(name,points){let prevented=false;listeners.get(name)({changedTouches:points.map(([identifier,clientX,clientY])=>({identifier,clientX,clientY})),preventDefault(){prevented=true}});assert.ok(prevented,name)}
-  return {stage,raster,overlay,image,touch,children,paint};
+  const zoomLabel={hidden:true,textContent:""};
+  return {stage,raster,overlay,image,touch,children,paint,zoomLabel};
 }
 test('Both previews render the source immediately, switch to a native image, and pinch using real touch event handlers',async()=>{
   const {CropEditor,ImageViewer}=await import('../js/crop-editor.js');
@@ -67,8 +68,8 @@ test('Both previews render the source immediately, switch to a native image, and
   globalThis.devicePixelRatio=3;
   try{
     for(const Type of [CropEditor,ImageViewer]){
-      const {stage,raster,overlay,image,touch,children}=mockElements();
-      const viewer=new Type(stage,raster,Type===CropEditor?overlay:null);
+      const {stage,raster,overlay,image,touch,children,zoomLabel}=mockElements();
+      const viewer=new Type(stage,raster,Type===CropEditor?overlay:null,zoomLabel);
       viewer.set(image,Type===CropEditor?q:fullQuad(),Type===CropEditor);
       assert.equal(viewer.display,image);
       assert.ok(children.includes(image));assert.ok(parseFloat(image.style.width)>=366);
@@ -79,15 +80,18 @@ test('Both previews render the source immediately, switch to a native image, and
       if(Type===CropEditor){assert.equal(overlay.width,780);assert.equal(overlay.height,1280)}
       const old=viewer.rect.scale,points=viewer.get();
       touch('touchstart',[[1,140,320]]);touch('touchstart',[[2,250,320]]);
+      assert.equal(zoomLabel.hidden,false);assert.equal(zoomLabel.textContent,"100%");
       touch('touchmove',[[2,325,320]]);viewer.draw();
       assert.ok(viewer.rect.scale>old);
+      assert.equal(zoomLabel.textContent,Math.round(viewer.zoom*100)+"%");
       assert.deepEqual(viewer.get(),points);
       touch('touchend',[[2,325,320],[1,140,320]]);
       const expanded=viewer.rect.scale;
       touch('touchstart',[[1,80,320],[2,300,320]]);touch('touchmove',[[1,145,320],[2,235,320]]);viewer.draw();
       assert.ok(viewer.rect.scale<expanded);assert.deepEqual(viewer.get(),points);
+      assert.equal(zoomLabel.textContent,Math.round(viewer.zoom*100)+"%");
       touch('touchend',[[1,145,320],[2,235,320]]);
-      viewer.clear();assert.equal(raster.hidden,true);assert.equal(viewer.display,null);
+      viewer.clear();assert.equal(zoomLabel.hidden,true);assert.equal(raster.hidden,true);assert.equal(viewer.display,null);
     }
   }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
 });
@@ -100,5 +104,80 @@ test('Native image decoding failure keeps the actual cropped raster visible',asy
     viewer.set(image);image.completeEncoding();raster.onerror();
     assert.equal(viewer.display,image);assert.equal(raster.hidden,true);assert.ok(children.includes(image));
     viewer.clear();
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+});
+
+test('Zoom percentage hides shortly after a pinch ends and resets for a new image',async()=>{
+  const {ImageViewer}=await import('../js/crop-editor.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
+  globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
+  try{
+    const {stage,raster,image,touch,zoomLabel}=mockElements(),viewer=new ImageViewer(stage,raster,null,zoomLabel);
+    viewer.set(image);assert.equal(zoomLabel.hidden,true);
+    touch('touchstart',[[1,100,300],[2,200,300]]);
+    touch('touchmove',[[2,300,300]]);
+    assert.equal(zoomLabel.textContent,'200%');
+    await new Promise(resolve=>setTimeout(resolve,850));
+    assert.equal(zoomLabel.hidden,false,'remains visible during pinch');
+    touch('touchend',[[1,100,300],[2,300,300]]);
+    assert.equal(zoomLabel.hidden,false);
+    await new Promise(resolve=>setTimeout(resolve,850));
+    assert.equal(zoomLabel.hidden,true);
+    viewer.set(image);assert.equal(viewer.zoom,1);assert.equal(zoomLabel.hidden,true);
+    viewer.clear();
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+});
+
+test('All four crop edges can be moved by touch, parallel to themselves, without changing opposite corners',async()=>{
+  const {CropEditor}=await import('../js/crop-editor.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
+  globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
+  try{
+    const rect=[{x:.22,y:.22},{x:.78,y:.22},{x:.78,y:.78},{x:.22,y:.78}];
+    for(let i=0;i<4;i++){
+      const {stage,raster,overlay,image,touch}=mockElements(),viewer=new CropEditor(stage,raster,overlay);
+      viewer.set(image,rect,false);
+      const a=viewer.screen(rect[i]),b=viewer.screen(rect[(i+1)%4]),pos={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+      const direction=[[0,-18],[18,0],[0,18],[-18,0]][i];
+      const next=[pos.x+direction[0],pos.y+direction[1]];
+      touch('touchstart',[[1,pos.x,pos.y]]);assert.equal(viewer.drag,'edge');
+      touch('touchmove',[[1,...next]]);touch('touchend',[[1,...next]]);
+      const result=viewer.get();
+      for(let j=0;j<4;j++){
+        if(j===i||j===(i+1)%4){
+          assert.ok(Math.abs(result[j].x-rect[j].x-direction[0]/viewer.rect.w)<1e-8);
+          assert.ok(Math.abs(result[j].y-rect[j].y-direction[1]/viewer.rect.h)<1e-8);
+        }else assert.deepEqual(result[j],rect[j]);
+      }
+      viewer.clear();
+    }
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+});
+test('Skewed edge stays parallel, clamps at image and quad boundaries, and a second finger restores the initial crop',async()=>{
+  const {CropEditor}=await import('../js/crop-editor.js');
+  const {validQuad}=await import('../js/vision.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
+  globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
+  try{
+    const {stage,raster,overlay,image,touch}=mockElements(),v=new CropEditor(stage,raster,overlay);
+    const points=[{x:.15,y:.18},{x:.85,y:.29},{x:.81,y:.80},{x:.19,y:.75}];
+    v.set(image,points,false);
+    const a=v.screen(points[0]),b=v.screen(points[1]),x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+    touch('touchstart',[[1,x,y]]);assert.equal(v.drag,'edge');
+    touch('touchmove',[[1,x,y+1000]]);
+    let result=v.get();assert.ok(validQuad(result));
+    assert.ok(Math.abs((result[1].x-result[0].x)-(points[1].x-points[0].x))<1e-8);
+    assert.ok(Math.abs((result[1].y-result[0].y)-(points[1].y-points[0].y))<1e-8);
+    touch('touchmove',[[1,x,y-1000]]);result=v.get();assert.ok(validQuad(result));
+    assert.ok(Math.min(result[0].y,result[1].y)<1e-8);
+    touch('touchstart',[[2,x+45,y+45]]);assert.deepEqual(v.get(),points);
+    touch('touchmove',[[2,x+80,y+80]]);assert.deepEqual(v.get(),points);
+    touch('touchend',[[1,x,y-1000],[2,x+80,y+80]]);
+    v.set(image,points,false);
+    const p=v.screen(points[0]);
+    touch('touchstart',[[1,p.x,p.y]]);assert.equal(v.drag,0);
+    touch('touchmove',[[1,p.x+8,p.y+8]]);touch('touchend',[[1,p.x+8,p.y+8]]);
+    assert.notDeepEqual(v.get()[0],points[0]);assert.deepEqual(v.get().slice(1),points.slice(1));
+    v.clear();
   }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
 });

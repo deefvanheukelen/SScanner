@@ -30,8 +30,8 @@ export function magnifierGeometry(w,h,corner){
 // canvas is mounted directly while its blob is prepared, no second rendering
 // canvas and no device-pixel-ratio calculation for the photo itself.
 export class ImageViewer {
-  constructor(stage,raster,overlay=null){
-    Object.assign(this,{stage,raster,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
+  constructor(stage,raster,overlay=null,zoomLabel=null){
+    Object.assign(this,{stage,raster,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
     this.focusPoints=this.points;
     stage.style.touchAction='none';
     // Native TouchEvents cover Android browsers/PWAs; mouse/pen are separate.
@@ -47,11 +47,22 @@ export class ImageViewer {
     stage.addEventListener('wheel',e=>{
       if(!this.rect)return;
       e.preventDefault();this.revision++;const pos=this.position(e);
-      this.zoomAt(this.zoom*Math.exp(-e.deltaY*.002),this.originalAt(pos),pos);
+      this.zoomAt(this.zoom*Math.exp(-e.deltaY*.002),this.originalAt(pos),pos);this.showZoom();
     },{passive:false});
     this.resize=new ResizeObserver(()=>this.scheduleDraw());this.resize.observe(stage);
   }
   get(){return this.points.map(p=>({...p}))}
+  showZoom(hold=false){
+    if(!this.zoomLabel)return;
+    clearTimeout(this.zoomTimer);
+    this.zoomLabel.textContent=Math.round(this.zoom*100)+'%';
+    this.zoomLabel.hidden=false;
+    if(!hold)this.zoomTimer=setTimeout(()=>this.hideZoom(),800);
+  }
+  hideZoom(){
+    clearTimeout(this.zoomTimer);this.zoomTimer=null;
+    if(this.zoomLabel)this.zoomLabel.hidden=true;
+  }
   releaseRaster(){
     if(this.url)URL.revokeObjectURL(this.url);this.url=null;
     this.raster.removeAttribute('src');this.raster.hidden=true;
@@ -61,7 +72,7 @@ export class ImageViewer {
   set(image,points=fullQuad(),focused=false){
     // Reset geometry only for a new image. A selected filter does not reset
     // pinch/position if replaceImage() is used.
-    this.points=points.map(p=>({...p}));this.drag=null;this.pinch=null;this.pointers.clear();
+    this.hideZoom();this.points=points.map(p=>({...p}));this.drag=null;this.edgeDrag=null;this.pinch=null;this.pointers.clear();
     this.focused=focused;this.focusPoints=this.get();this.zoom=1;this.pan={x:0,y:0};this.revision++;this.rect=null;
     this.replaceImage(image);
   }
@@ -85,11 +96,11 @@ export class ImageViewer {
       this.raster.onerror=()=>{if(generation===this.generation){this.raster.hidden=true;this.display=image;this.draw()}};
       this.raster.src=url;
     };
-    try{image.toBlob(commit,'image/jpeg',.94)}catch{
+    try{image.toBlob(commit,'image/jpeg',.98)}catch{
       // Direct canvas remains visible when an encoder is unavailable.
     }
   }
-  clear(){this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
+  clear(){this.hideZoom();this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.edgeDrag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
   position(e){const r=this.stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
   screen(p){return {x:this.rect.x+p.x*this.rect.w,y:this.rect.y+p.y*this.rect.h}}
   originalAt(p){return {x:(p.x-this.rect.x)/this.rect.w,y:(p.y-this.rect.y)/this.rect.h}}
@@ -105,9 +116,9 @@ export class ImageViewer {
   }
   pair(){const [a,b]=this.pointers.values();return {mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}}
   startPinch(){
-    const pair=this.pair();this.drag=null;
+    const pair=this.pair();this.drag=null;this.edgeDrag=null;
     if(this.startPoints)this.points=this.startPoints;
-    this.pinch={distance:pair.distance,zoom:this.zoom,anchor:this.originalAt(pair.mid)};
+    this.pinch={distance:pair.distance,zoom:this.zoom,anchor:this.originalAt(pair.mid)};this.showZoom(true);
     this.scheduleDraw();
   }
   down(e){
@@ -123,15 +134,17 @@ export class ImageViewer {
     if(!this.pointers.has(e.pointerId)||!this.rect)return;
     const pos=this.position(e);this.pointers.set(e.pointerId,pos);e.preventDefault();
     if(this.pinch&&this.pointers.size===2){
-      const pair=this.pair();this.zoomAt(this.pinch.zoom*pair.distance/this.pinch.distance,this.pinch.anchor,pair.mid);return;
+      const pair=this.pair();this.zoomAt(this.pinch.zoom*pair.distance/this.pinch.distance,this.pinch.anchor,pair.mid);this.showZoom(true);return;
     }
     if(this.drag==='pan'){
       this.pan.x+=pos.x-this.last.x;this.pan.y+=pos.y-this.last.y;this.last=pos;this.scheduleDraw()
     }else if(typeof this.drag==='number')this.moveCorner(pos);
+    else if(this.drag==='edge')this.moveEdge(pos);
   }
   up(e){
     if(!this.pointers.delete(e.pointerId))return;
-    this.pinch=null;this.drag=null;this.startPoints=null;
+    const wasPinching=Boolean(this.pinch);this.pinch=null;this.drag=null;this.edgeDrag=null;this.startPoints=null;
+    if(wasPinching)this.showZoom();
     if(this.pointers.size===1){this.drag='pan';this.last=this.pointers.values().next().value}
     if(!e.nativeTouch&&this.stage.hasPointerCapture?.(e.pointerId))this.stage.releasePointerCapture(e.pointerId);
     this.scheduleDraw();
@@ -156,10 +169,55 @@ export class ImageViewer {
 export class CropEditor extends ImageViewer {
   set(image,points,focused=true){super.set(image,points,focused)}
   startDrag(pos){
-    let which=-1,d=32;
-    this.points.forEach((p,i)=>{const s=this.screen(p),n=Math.hypot(s.x-pos.x,s.y-pos.y);if(n<d){d=n;which=i}});
-    if(which>=0){this.drag=which;const origin=this.screen(this.points[which]);this.offset={x:origin.x-pos.x,y:origin.y-pos.y}}
-    else super.startDrag(pos);
+    const ps=this.points.map(p=>this.screen(p));
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    // Corners remain easy to grab, but on a tiny document don't let their
+    // touch zones cover the entire edge handle.
+    let which=-1,d=Infinity;
+    ps.forEach((p,i)=>{
+      const radius=Math.min(32,.32*Math.min(distance(p,ps[(i+3)%4]),distance(p,ps[(i+1)%4])));
+      const n=distance(p,pos);if(n<=radius&&n<d){d=n;which=i}
+    });
+    if(which>=0){
+      this.drag=which;const origin=ps[which];this.offset={x:origin.x-pos.x,y:origin.y-pos.y};return;
+    }
+    // Hit-test the entire line, not just its midpoint handle.
+    let nearest=null;
+    for(let i=0;i<4;i++){
+      const a=ps[i],b=ps[(i+1)%4],vx=b.x-a.x,vy=b.y-a.y,len=Math.hypot(vx,vy);
+      if(len<1)continue;
+      const t=((pos.x-a.x)*vx+(pos.y-a.y)*vy)/(len*len);
+      if(t<0||t>1)continue;
+      const gap=Math.hypot(pos.x-a.x-t*vx,pos.y-a.y-t*vy);
+      if(gap<=24&&(!nearest||gap<nearest.gap))nearest={index:i,gap,nx:-vy/len,ny:vx/len};
+    }
+    if(nearest){
+      this.drag='edge';this.edgeDrag={...nearest,pos:{...pos},points:this.get(),w:this.rect.w,h:this.rect.h};return;
+    }
+    super.startDrag(pos);
+  }
+  moveEdge(pos){
+    const e=this.edgeDrag;if(!e)return;
+    const ids=[e.index,(e.index+1)%4],dx=e.nx/e.w,dy=e.ny/e.h;
+    // Translate both adjacent corners by the same vector, perpendicular
+    // to the selected edge. It therefore stays parallel to itself.
+    let delta=(pos.x-e.pos.x)*e.nx+(pos.y-e.pos.y)*e.ny,lo=-Infinity,hi=Infinity;
+    for(const i of ids)for(const [v,step] of [[e.points[i].x,dx],[e.points[i].y,dy]]){
+      if(Math.abs(step)<1e-12)continue;
+      const a=-v/step,b=(1-v)/step;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+    }
+    delta=Math.max(lo,Math.min(hi,delta));
+    const clamp=v=>Math.max(0,Math.min(1,v));
+    const at=value=>e.points.map((p,i)=>ids.includes(i)?{x:clamp(p.x+value*dx),y:clamp(p.y+value*dy)}:{...p});
+    let next=at(delta);
+    if(!validQuad(next)){
+      // Stop at the last valid convex quad rather than letting an edge
+      // cross its opposite edge or suddenly reverse the corner ordering.
+      let good=0,bad=1;
+      for(let j=0;j<20;j++){const t=(good+bad)/2;if(validQuad(at(delta*t)))good=t;else bad=t}
+      next=at(delta*good);
+    }
+    if(validQuad(next)){this.points=next;this.scheduleDraw()}
   }
   moveCorner(pos){
     const r=this.rect,box=this.stage.getBoundingClientRect(),clamp=v=>Math.max(0,Math.min(1,v));
@@ -174,6 +232,17 @@ export class CropEditor extends ImageViewer {
     ctx.fillStyle='rgba(0,0,0,.32)';ctx.fill('evenodd');
     ctx.beginPath();ps.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
     ctx.strokeStyle='#49e5ac';ctx.lineWidth=2.5;ctx.stroke();
+    // Short, distinct midpoint handles indicate that the entire side is
+    // draggable. The corners keep their own circular handles.
+    ps.forEach((p,i)=>{
+      const b=ps[(i+1)%4],dx=b.x-p.x,dy=b.y-p.y,len=Math.hypot(dx,dy);
+      if(len<24)return;
+      const cx=(p.x+b.x)/2,cy=(p.y+b.y)/2,half=Math.min(11,len*.15);
+      const x=dx/len*half,y=dy/len*half;
+      ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-x,cy-y);ctx.lineTo(cx+x,cy+y);
+      ctx.strokeStyle='#176ac4';ctx.lineWidth=11;ctx.stroke();
+      ctx.strokeStyle=this.drag==='edge'&&this.edgeDrag?.index===i?'#49e5ac':'#fff';ctx.lineWidth=6;ctx.stroke();ctx.restore();
+    });
     ps.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,i===this.drag?12:10,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#176ac4';ctx.lineWidth=3;ctx.stroke()});
     if(typeof this.drag==='number'){
       const p=this.points[this.drag],corner=this.screen(p),{x:cx,y:cy,radius:rad,zoom}=magnifierGeometry(w,h,corner);
