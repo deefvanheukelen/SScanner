@@ -69,14 +69,14 @@ export class ImageViewer {
     if(this.display&&this.display!==this.raster)this.display.remove();
     this.display=null;
   }
-  set(image,points=fullQuad(),focused=false){
+  set(image,points=fullQuad(),focused=false,encodedBlob=null){
     // Reset geometry only for a new image. A selected filter does not reset
     // pinch/position if replaceImage() is used.
     this.hideZoom();this.points=points.map(p=>({...p}));this.drag=null;this.edgeDrag=null;this.pinch=null;this.pointers.clear();
     this.focused=focused;this.focusPoints=this.get();this.zoom=1;this.pan={x:0,y:0};this.revision++;this.rect=null;
-    this.replaceImage(image);
+    this.replaceImage(image,encodedBlob);
   }
-  replaceImage(image){
+  replaceImage(image,encodedBlob=null){
     if(!image||!image.width||!image.height)throw new Error('Geen geldig scanvoorbeeld.');
     if(image===this.image&&this.display){this.draw();return}
     const generation=++this.generation;
@@ -85,7 +85,12 @@ export class ImageViewer {
     // on screen until the decoded native IMG is ready (no blank transition).
     this.display=image;image.classList.add('bitmap-layer');
     this.stage.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
+    // A captured fallback canvas must be JPEG-encoded once anyway. Reuse
+    // this same encoding for persistence, even if the viewer is closed.
+    let finish;
+    this.encoded=new Promise(resolve=>{finish=resolve});
     const commit=blob=>{
+      finish(blob||null);
       if(!blob||generation!==this.generation)return;
       const url=URL.createObjectURL(blob);this.url=url;
       const loaded=()=>{
@@ -96,11 +101,11 @@ export class ImageViewer {
       this.raster.onerror=()=>{if(generation===this.generation){this.raster.hidden=true;this.display=image;this.draw()}};
       this.raster.src=url;
     };
-    try{image.toBlob(commit,'image/jpeg',.98)}catch{
-      // Direct canvas remains visible when an encoder is unavailable.
+    try{if(encodedBlob)commit(encodedBlob);else image.toBlob(commit,'image/jpeg',.98)}catch{
+      finish(null); // The direct canvas stays visible if encoding fails.
     }
   }
-  clear(){this.hideZoom();this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.edgeDrag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
+  clear(){this.hideZoom();this.generation++;this.releaseRaster();this.image=null;this.encoded=null;this.rect=null;this.pointers.clear();this.drag=null;this.edgeDrag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
   position(e){const r=this.stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
   screen(p){return {x:this.rect.x+p.x*this.rect.w,y:this.rect.y+p.y*this.rect.h}}
   originalAt(p){return {x:(p.x-this.rect.x)/this.rect.w,y:(p.y-this.rect.y)/this.rect.h}}
@@ -167,7 +172,7 @@ export class ImageViewer {
 }
 
 export class CropEditor extends ImageViewer {
-  set(image,points,focused=true){super.set(image,points,focused)}
+  set(image,points,focused=true,encodedBlob=null){super.set(image,points,focused,encodedBlob)}
   startDrag(pos){
     const ps=this.points.map(p=>this.screen(p));
     const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);

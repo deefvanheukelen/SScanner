@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {CAMERA_CONSTRAINTS,stillSettings,chooseCapture,CameraScanner} from '../js/camera.js';
 import {SOURCE_SIDE,MASTER_SIDE} from '../js/images.js';
 import {fullQuad,warpDocument,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp} from '../js/vision.js';
-import {QUALITY,pdfResolution,needsSourceRebuild} from '../js/pdf.js';
+import {QUALITY,pdfResolution,needsSourceRebuild,exportPdf} from '../js/pdf.js';
 
 test('Camera prefers a high-resolution rear-camera stream without requiring unsupported dimensions',()=>{
   assert.equal(CAMERA_CONSTRAINTS.video.width.ideal,3840);
@@ -71,4 +71,31 @@ test('Older forced-format pages are rebuilt from their original photos, even at 
   assert.equal(needsSourceRebuild(page,'normal','a4'),true);
   assert.equal(needsSourceRebuild({...page,geometryVersion:GEOMETRY_VERSION},'normal','a4'),false);
   assert.equal(requiresRewarp({...page,format:'original'}),false);
+});
+
+test('Recipe-only saved pages generate every PDF quality from the source rather than the thumbnail',async()=>{
+  const source=new Blob(['original'],{type:'image/jpeg'}),thumb=new Blob(['thumb'],{type:'image/jpeg'});
+  const page={source,image:thumb,thumb,recipeVersion:1,points:fullQuad(),filter:'color',filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:'a4',turns:0};
+  for(const quality of Object.keys(QUALITY))assert.equal(needsSourceRebuild(page,quality,'a4'),true);
+  const original=globalThis.URL.createObjectURL,oldDoc=globalThis.document,oldImage=globalThis.Image,oldImageData=globalThis.ImageData;
+  const decoded=[];
+  URL.createObjectURL=blob=>{decoded.push(blob);return original(blob)};
+  globalThis.Image=class{naturalWidth=2920;naturalHeight=4000;async decode(){}};
+  globalThis.ImageData=class{constructor(data,width,height){Object.assign(this,{data,width,height})}};
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return {
+    fillRect(){},drawImage(){},putImageData(){},
+    getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4).fill(220),width:w,height:h}}
+  }},toBlob(fn,type){fn(new Blob([new Uint8Array([255,216,255,217])],{type}))}}}};
+  try{
+    for(const [quality,options] of Object.entries(QUALITY)){
+      const resolution=[];
+      const pdf=await exportPdf([page],quality,'scan',()=>{},r=>resolution.push(r));
+      assert.equal(decoded.at(-1),source,'full source decoded');
+      assert.equal(Math.max(resolution[0].width,resolution[0].height),options.size);
+      assert.match(await pdf.text(),new RegExp('/Height '+options.size+'\\b'));
+    }
+  }finally{
+    URL.createObjectURL=original;
+    for(const [key,value] of [['document',oldDoc],['Image',oldImage],['ImageData',oldImageData]])if(value===undefined)delete globalThis[key];else globalThis[key]=value;
+  }
 });

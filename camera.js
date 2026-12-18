@@ -37,17 +37,20 @@ export class CameraScanner {
     this.stream=stream;this.video.srcObject=stream;await this.video.play();
     if(token!==this.token||!this.active)return false;
     const track=stream.getVideoTracks()[0];this.onTorch(Boolean(track?.getCapabilities?.().torch));
-    this.status('Zoek de randen van je document…');this.loop(token);return true
+    this.status(this.auto?'Zoek de randen van je document…':'Zorg dat alle hoeken zichtbaar zijn.');this.loop(token);return true
   }
   stop(){this.active=false;this.capturing=false;this.token++;clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;this.quad=null;this.quadAt=0;this.stableSince=0;this.torch=false;this.onTorch(false);this.paint()}
-  setAuto(auto){this.auto=auto;this.stableSince=0}
+  setAuto(auto){this.auto=auto;this.stableSince=0;if(!auto){this.quad=null;this.quadAt=0;if(this.active&&!this.capturing)this.status('Zorg dat alle hoeken zichtbaar zijn.')}}
   async toggleTorch(){const track=this.stream?.getVideoTracks()[0];if(!track)return false;const next=!this.torch;await track.applyConstraints({advanced:[{torch:next}]});this.torch=next;return next}
   async loop(token){
     if(!this.active||token!==this.token||this.capturing)return;
+    // Manual capture needs no repeated vision work while the user aims.
+    if(!this.auto){this.timer=setTimeout(()=>this.loop(token),200);return}
     try{
       if(this.video.readyState>=2&&this.video.videoWidth){
         const result=await detect(this.video);
         if(!this.active||token!==this.token||this.capturing)return;
+        if(!this.auto){this.timer=setTimeout(()=>this.loop(token),200);return}
         const quad=result.quad,now=performance.now();
         if(quad&&result.confidence>=.62){
           const stable=this.quad&&quad.every((p,i)=>Math.hypot(p.x-this.quad[i].x,p.y-this.quad[i].y)<.022);

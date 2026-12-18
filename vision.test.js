@@ -302,3 +302,35 @@ test('PDF writer never stretches a wide or square picture onto an ISO sheet',asy
     assert.ok(x>0||y>0);assert.match(txt,/1 g\n0 0 [\d.]+ [\d.]+ re f/);
   }
 });
+
+// Synthetic reproduction of the notebook scene, without storing the user photo.
+function notebookScene({wood=[178,154,124],paper=[177,179,174],tilt=.055,laptopTilt=-.065,shadow=.30,grid=11}={}){
+  const width=204,height=320,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const left=21-.045*y,right=194,top=33+tilt*x,bottom=264;
+    const inside=x>=left&&x<=right&&y>=top&&y<=bottom;
+    const cover=x<left&&y>=top&&y<=bottom-3;
+    const bind=inside&&x<left+6&&y%7<3;
+    const laptop=y<21+laptopTilt*x;
+    const under=y>bottom&&y<bottom+7&&x>=left-2&&x<=right+2;
+    const ink=inside&&x>left+12&&(x%grid===0||y%grid===0);
+    const line=inside&&((y===126&&x>73&&x<162)||(x===73&&y>126&&y<210)||(y===210&&x>73&&x<162)||(x===162&&y>126&&y<210));
+    const shade=1-shadow*Math.max(0,Math.min(1,(y-55)/265)),grain=((x*29+y*17+x*y*3)%11-5);
+    const color=laptop?[55,45,38]:under?[36,27,19]:cover?[180,131,45]:bind?[60,62,60]:line?[46,47,95]:inside?paper:wood;
+    for(let k=0;k<3;k++)data[(y*width+x)*4+k]=color[k]*shade+(inside?grain*.15:grain*1.1)-(ink?8:0);
+    data[(y*width+x)*4+3]=255;
+  }
+  return {data,width,height};
+}
+
+test('Notebook on warm wood: chooses the tilted paper top rather than the nearby laptop edge, including in shadows',()=>{
+  for(const wood of [[178,154,124],[181,160,135],[195,169,135]])
+  for(const shadow of [0,.45]){
+    const input=notebookScene({wood,shadow}),r=detectDocument(input);
+    assert.ok(r.quad&&r.confidence>=.62);
+    const expectedTop=x=>(33+.055*x*203)/319;
+    for(const p of r.quad.slice(0,2))assert.ok(Math.abs(p.y-expectedTop(p.x))<.021,JSON.stringify(r.quad));
+    assert.ok(Math.abs(r.quad[2].y-264/319)<.025);
+    assert.ok(Math.abs(r.quad[3].y-264/319)<.025);
+  }
+});

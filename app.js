@@ -1,17 +1,17 @@
 import {CameraScanner,cameraErrorMessage} from './camera.js';
 import {CropEditor,ImageViewer} from './crop-editor.js';
-import {fullQuad,normalizePaper,FILTER_VERSION,requiresRefilter,GEOMETRY_VERSION,requiresRewarp} from './vision.js';
-import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
+import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp} from './vision.js';
+import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
 import {readDraft,saveDraft} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},scanMode:'single',editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.11';
+const APP_VERSION='0.1.12';
 let renameIndex=null;
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
 const viewer=new ImageViewer($('filterStage'),$('filterPreview'),null,$('filterZoomValue'));
-function setCrop(image,points,focused=true){editor.set(image,points,focused)}
+function setCrop(image,points,focused=true){editor.set(image,points,focused,state.editor?.sourceBlob||null)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function busy(text){$('busyText').textContent=text;$('busy').hidden=false;working=true}
@@ -24,7 +24,7 @@ function show(name){
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=name!=='home';$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
   window.scrollTo(0,0);if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
-function persist(){if(!storageAvailable)return;saveDraft({name:state.name,pages:state.pages}).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.')})}
+function persist(){if(!storageAvailable)return Promise.resolve(false);return saveDraft({name:state.name,pages:state.pages}).then(()=>true).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})}
 function readSettings(){try{const s=JSON.parse(localStorage.getItem('sumpel-scan-settings')||'{}');state.settings={auto:s.auto===true,filter:filterNames[s.filter]?s.filter:'auto',paper:normalizePaper(s.paperAfterCrop??(s.paper&&s.paper!=='a4'?s.paper:'original'),'original')}}catch{}}
 function saveSettings(){try{localStorage.setItem('sumpel-scan-settings',JSON.stringify({...state.settings,paperAfterCrop:state.settings.paper}))}catch{}}
 function clearPreview(){viewer.clear()}
@@ -100,9 +100,12 @@ async function beginImage(image,quad,sourceBlob=null){
 const insetQuad=()=>[{x:.05,y:.05},{x:.95,y:.05},{x:.95,y:.95},{x:.05,y:.95}];
 function prepareImage(image,quad,sourceBlob=null){
   const points=quad||insetQuad(),origin=state.screen==='camera'?'camera':'home';
-  state.editor={source:image,sourceBlob,points,base:null,baseBlob:null,previewBase:null,filter:state.settings.filter,format:'original',turns:0,index:null,final:null,name:'',origin,cropReturn:origin};
+  state.editor={source:image,sourceBlob,points,previewBase:null,previewResult:null,filter:state.settings.filter,format:'original',turns:0,index:null,name:'',origin,cropReturn:origin};
   show('crop');setCrop(image,points,Boolean(quad));
-  if(!quad)searchCorners();
+  const e=state.editor;e.sourceEncoding=editor.encoded;
+  e.sourceEncoding?.then(blob=>{if(blob&&!e.sourceBlob)e.sourceBlob=blob});
+  // Refine from the actual captured image, even if auto mode had a live candidate.
+  searchCorners();
 }
 async function searchCorners(){
   const e=state.editor;if(!e||state.screen!=='crop')return;
@@ -119,10 +122,10 @@ async function searchCorners(){
   finally{if(request===detectRequest){status.hidden=true;$('detectAgain').disabled=false}}
 }
 async function editPage(index){setScanMenu(false);await task('Pagina openen…',async()=>{
-  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format||requiresRewarp(p);
+  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format||requiresRewarp(p)||p.recipeVersion===1||!p.base;
   const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE,p.content||null);
-  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:legacy?null:p.base,content:legacy?null:p.content||null,previewBase,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter',final:legacy||requiresRefilter(p)?null:p.image};
-  show('filter');viewer.set(rotate(previewBase,state.editor.turns));syncPaper();syncFilters();await preview()
+  state.editor={source,sourceBlob:p.source,points:p.points,previewBase,previewResult:null,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter'};
+  show('filter');syncPaper();syncFilters();await preview(true)
 })}
 function syncPaper(){if(state.editor)$('filterPaper').value=state.editor.format}
 $('filterPaper').onchange=()=>{
@@ -131,16 +134,17 @@ $('filterPaper').onchange=()=>{
   task('Paginaformaat aanpassen…',async()=>{
     try{
       const base=await cropPreview(e.source,e.points,format);
-      e.format=format;e.previewBase=base;e.base=null;e.baseBlob=null;e.final=null;
-      viewer.set(rotate(base,e.turns));await preview();
+      e.format=format;e.previewBase=base;
+      await preview(true);
     }finally{syncPaper()}
   });
 };
 function syncFilters(){document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===state.editor.filter)))}
-async function preview(){
+async function preview(reset=false){
   const e=state.editor;if(!e?.previewBase)return;
+  e.previewResult=null;
   const result=rotate(await filter(e.previewBase,e.filter),e.turns);
-  if(state.editor===e&&state.screen==='filter')viewer.replaceImage(result);
+  if(state.editor===e&&state.screen==='filter'){e.previewResult=result;if(reset)viewer.set(result);else viewer.replaceImage(result)}
 }
 $('detectAgain').onclick=searchCorners;
 $('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
@@ -149,35 +153,33 @@ $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
   const points=editor.get(),format=e.previewBase?e.format:state.settings.paper;
   // The format preference is applied only after the user confirms the
   // free crop. Neither detection nor the corner editor uses it.
-  // Prepare only the screen-size perspective preview. The full-resolution
-  // rectification and JPEG files are produced later, when the user saves.
+  // Prepare only the preview. Full-quality rectification is performed
+  // from the original photo at the chosen resolution when exporting PDF.
   e.previewBase=await cropPreview(e.source,points,format);
-  e.format=format;e.points=points;e.base=null;e.baseBlob=null;e.final=null;
-  editor.clear();show('filter');viewer.set(rotate(e.previewBase,e.turns));syncPaper();syncFilters();await preview()
+  e.format=format;e.points=points;
+  editor.clear();show('filter');syncPaper();syncFilters();await preview(true)
 });
 $('editCrop').onclick=()=>{
   if(working||!state.editor)return;
   state.editor.cropReturn='filter';show('crop');setCrop(state.editor.source,state.editor.points,true);
   $('cropStatus').hidden=true;$('detectAgain').disabled=false;
 };
-$('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.final=null;syncFilters();await preview()})});
-$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;viewer.zoom=1;viewer.pan={x:0,y:0};viewer.hideZoom();await preview()});
+$('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;syncFilters();await preview()})});
+$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;viewer.zoom=1;viewer.pan={x:0,y:0};viewer.hideZoom();await preview()});
 $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
   const e=state.editor;
-  if(!e.sourceBlob)e.sourceBlob=await canvasBlob(e.source,.98);
-  if(!e.baseBlob){e.base=await crop(e.source,e.points,e.format);e.content=e.base.scanContent||null;e.baseBlob=await canvasBlob(e.base,.96)}
-  let image=e.final;
-  if(!image){
-    const base=e.base||await imageFromBlob(e.baseBlob,2600,e.content||null);
-    image=await canvasBlob(rotate(await filter(base,e.filter),e.turns),.95);
-  }
-  const thumb=await canvasBlob(await imageFromBlob(image,260),.77);
-  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,base:e.baseBlob,image,thumb,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,content:e.content||null,format:e.format,name:e.name||'',turns:e.turns};
+  // Save the original photo plus a non-destructive recipe and a thumbnail
+  // from the preview already on screen. Never rewarp/refilter at save time.
+  if(!e.sourceBlob)e.sourceBlob=await e.sourceEncoding||await canvasBlob(e.source,.98);
+  if(!e.previewResult)throw new Error('Het scanvoorbeeld is nog niet klaar.');
+  const thumb=await canvasBlob(drawScaled(e.previewResult,260,'high'),.82);
+  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,image:thumb,thumb,recipeVersion:1,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:e.format,name:e.name||'',turns:e.turns};
   if(e.index===null)state.pages.push(p);else state.pages[e.index]=p;
   const continueScanning=e.index===null&&e.origin==='camera'&&state.scanMode==='multiple';
-  invalidatePdf();persist();
+  invalidatePdf();
+  const saved=await persist();
   if(continueScanning)openCamera('multiple');else{clearEditor();show('home')}
-  message('Pagina opgeslagen')
+  message(saved?'Pagina opgeslagen':'Pagina toegevoegd · niet lokaal bewaard');
 });
 async function abandon(){if(working)return;if(state.editor&&await confirm('Bewerking annuleren?','De wijzigingen aan deze pagina worden niet opgeslagen.','Annuleren bevestigen')){clearEditor();show('home')}}
 function cancelCrop(){
@@ -265,7 +267,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.scre
 window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
-  try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&p.base instanceof Blob)}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
+  try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
   renderHome();setScanMenu(false);$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))

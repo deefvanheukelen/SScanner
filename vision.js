@@ -244,6 +244,84 @@ function refineLines(q,g,w,h){
   }
   return validQuad(refined,.075)?refined:q;
 }
+// A strong edge can bound the table or a cover instead of the sheet.
+// Compare colour on both sides to the actual interior of the proposed
+// document. Normalized colour is largely independent of illumination,
+// so a warm tabletop stays distinguishable even under a phone shadow.
+function refinePaperBoundary(q,data,w,h){
+  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),f1=new Float32Array(w*h),f2=new Float32Array(w*h);
+  for(let i=0,k=0;i<f1.length;i++,k+=4){
+    const r=data[k],g=data[k+1],b=data[k+2],sum=Math.max(90,r+g+b);
+    f1[i]=3*(r-g)/sum;f2[i]=3*(b-g)/sum;
+  }
+  const rs=[],bs=[];
+  for(let j=2;j<=8;j++)for(let i=2;i<=8;i++){
+    const u=i/10,v=j/10,x=(pts[0].x*(1-u)+pts[1].x*u)*(1-v)+(pts[3].x*(1-u)+pts[2].x*u)*v,
+      y=(pts[0].y*(1-u)+pts[1].y*u)*(1-v)+(pts[3].y*(1-u)+pts[2].y*u)*v,k=Math.round(y)*w+Math.round(x);
+    rs.push(f1[k]);bs.push(f2[k]);
+  }
+  const median=a=>a.sort((x,y)=>x-y)[a.length>>1],r0=median(rs),b0=median(bs);
+  // Don't infer a dominant paper colour from a multicolour photograph.
+  if(median(rs.map(v=>Math.abs(v-r0)))+median(bs.map(v=>Math.abs(v-b0)))>.065)return q;
+  const colour=new Float32Array(w*h);let different=0;
+  for(let i=0;i<colour.length;i++){colour[i]=Math.hypot(f1[i]-r0,f2[i]-b0);if(colour[i]>.11)different++}
+  if(different<colour.length*.025)return q;
+  const mean=mean3x3(colour,w,h);
+  const sample=(x,y)=>x>=1&&y>=1&&x<w-2&&y<h-2?mean[Math.round(y)*w+Math.round(x)]:NaN;
+  let changed=false;
+  const lines=pts.map((a,i)=>{
+    const b=pts[(i+1)%4],c=pts[(i+2)%4],d=pts[(i+3)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;
+    const span=((c.x+d.x-a.x-b.x)*nx+(c.y+d.y-a.y-b.y)*ny)/2;
+    const reach=Math.min(65,span*.26),step=Math.max(2,Math.round(span*.017));
+    // Sustained colour difference, with a precise edge and a paper-like
+    // inside band; dark/light lines on the same sheet don't qualify.
+    const evalLine=(u,v)=>{
+      let score=0,supported=0,count=0,local=0;
+      for(let j=2;j<=18;j++){
+        const t=j/20,off=u+(v-u)*t,x=a.x+(b.x-a.x)*t+nx*off,y=a.y+(b.y-a.y)*t+ny*off;
+        const inner1=sample(x+nx*5,y+ny*5),inner2=sample(x+nx*11,y+ny*11);
+        const outer1=sample(x-nx*5,y-ny*5),outer2=sample(x-nx*11,y-ny*11);
+        const close=sample(x-nx*2,y-ny*2)-sample(x+nx*2,y+ny*2);
+        if(!Number.isFinite(inner1+inner2+outer1+outer2+close))continue;
+        count++;
+        const inn=(inner1+inner2)/2,outer=(outer1+outer2)/2,delta=outer-inn;
+        if(inn<.095&&delta>.065&&outer>.095&&outer1-inner1>.04){
+          supported++;if(close>.03)local++;
+          score+=.45*Math.min(1,delta/.17)+.55*Math.min(1,Math.max(0,close)/.13);
+        }
+      }
+      return {score:score/17-.055*(Math.abs(u)+Math.abs(v))/Math.max(1,span),support:supported/17,local:local/17,count};
+    };
+    const baseline=evalLine(0,0);
+    // Already a well-supported paper boundary: keep it in place.
+    if(reach<5||baseline.support>=.76&&baseline.local>=.53)return [a,b];
+    let best=baseline,bu=0,bv=0;
+    for(let u=-span*.055;u<=reach;u+=step)for(let v=-span*.055;v<=reach;v+=step){
+      if(Math.abs(u-v)>span*.25)continue;
+      const f=evalLine(u,v);
+      if(f.count>=12&&f.support>=.70&&f.local>=.53&&f.score>best.score+.005){best=f;bu=u;bv=v}
+    }
+    const u0=bu,v0=bv;
+    for(let u=u0-step;u<=u0+step;u++)for(let v=v0-step;v<=v0+step;v++){
+      const f=evalLine(u,v);
+      if(f.count>=12&&f.support>=.70&&f.local>=.53&&f.score>best.score+.002){best=f;bu=u;bv=v}
+    }
+    if(best.score<baseline.score+.14||best.support<.70||best.local<.53)return [a,b];
+    changed=true;
+    return [{x:a.x+nx*bu,y:a.y+ny*bu},{x:b.x+nx*bv,y:b.y+ny*bv}];
+  });
+  if(!changed)return q;
+  const out=[];
+  for(let i=0;i<4;i++){
+    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;
+    if(Math.abs(den)<1e-5)return q;
+    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den,
+      x=(a.x+t*ux)/(w-1),y=(a.y+t*uy)/(h-1);
+    if(x<-.023||x>1.023||y<-.023||y>1.023)return q;
+    out.push({x:clamp(x,0,1),y:clamp(y,0,1)});
+  }
+  return validQuad(out,.075)&&area(out)>=area(q)*.63?out:q;
+}
 // Detection accepts only image pixels. ISO paper dimensions never enter
 // candidate selection; receipts, cards and landscape sheets are equal candidates.
 export function detectDocument({data,width:w,height:h}){
@@ -331,6 +409,7 @@ export function detectDocument({data,width:w,height:h}){
     outerLineCandidates(mean,w,h,(q,rough)=>consider(q,0,true,true,rough),best);
   }
   if(bestLine&&best&&bestScore>=.72&&!best.some(p=>p.x<.028||p.x>.972||p.y<.028||p.y>.972))best=refineLines(best,g,w,h);
+  if(best&&bestScore>=.62)best=refinePaperBoundary(best,data,w,h);
   return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}
 }
 // Build a projective mapping from a unit output rectangle to a quadrilateral.

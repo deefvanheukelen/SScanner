@@ -6,7 +6,7 @@ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const scripts=[...html.matchAll(/<script id="(sumpel-(?:bootstrap|runtime))">([\s\S]*?)<\/script>/g)];
 const markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
 function browser(draft=null,settings=null){
-  const nodes=new Map(),docListeners={},savedSettings={value:settings?JSON.stringify(settings):null};
+  const nodes=new Map(),docListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
   function element(id=''){
     const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],classList:{add(){}},
       addEventListener(name,fn){this.listeners[name]=fn},removeAttribute(name){delete this[name]},
@@ -16,10 +16,10 @@ function browser(draft=null,settings=null){
       insertBefore(child,ref){const where=this.children.indexOf(ref);this.children.splice(where<0?this.children.length:where,0,child);child.parent=this},
       remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this)},
       contains(target){return this===target||this.children.some(c=>c.contains?.(target))},
-      getContext(){return new Proxy({getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4).fill(220),width:w,height:h})},{get:(obj,key)=>obj[key]??(()=>{})})},
+      getContext(){return new Proxy({getImageData:(x,y,w,h)=>{pixelReads.push([w,h]);return {data:new Uint8ClampedArray(w*h*4).fill(220),width:w,height:h}}},{get:(obj,key)=>obj[key]??(()=>{})})},
       getBoundingClientRect(){return {width:390,height:640,left:0,top:0}},
       click(){this.clicked=true},showModal(){this.open=true},close(){this.open=false},focus(){this.focused=true},select(){},
-      toBlob(fn,type='image/jpeg'){fn(new Blob(['mock-image'],{type}))}
+      toBlob(fn,type='image/jpeg'){encodes.push([this.width,this.height]);fn(new Blob(['mock-image'],{type}))}
     };return el
   }
   for(const [,attrs,id] of markup.matchAll(/<[^<>]+?([^<>]*?\bid="([^"]+)"[^<>]*)>/g)){
@@ -33,14 +33,18 @@ function browser(draft=null,settings=null){
   const doc={documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
   const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   if(draft)context.indexedDB={open(){
-    const req={result:{transaction(){return {objectStore(){return {get(){const r={result:draft};queueMicrotask(()=>r.onsuccess());return r},put(){}}}}}}};queueMicrotask(()=>req.onsuccess());return req
+    const req={result:{transaction(){const tx={objectStore(){return {
+      get(){const r={result:draft};queueMicrotask(()=>r.onsuccess());return r},
+      put(value){writes.push(value);queueMicrotask(()=>tx.oncomplete?.())}
+    }}};return tx}}};
+    queueMicrotask(()=>req.onsuccess());return req
   }};
   context.window=context;
-  function enableCamera(){
-    const video=nodes.get('video');Object.assign(video,{videoWidth:180,videoHeight:180,readyState:1,play:async()=>{}});
+  function enableCamera(width=180,height=180){
+    const video=nodes.get('video');Object.assign(video,{videoWidth:width,videoHeight:height,readyState:1,play:async()=>{}});
     context.navigator.mediaDevices={getUserMedia:async()=>{const track={stop(){},getCapabilities(){return {}}};return {getTracks:()=>[track],getVideoTracks:()=>[track]}}};
   }
-  return {context:vm.createContext(context),nodes,docListeners,savedSettings,enableCamera};
+  return {context:vm.createContext(context),nodes,docListeners,savedSettings,enableCamera,pixelReads,encodes,writes};
 }
 async function boot(b){
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(b.context);
@@ -55,7 +59,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.11');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.12');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -88,7 +92,7 @@ test('Page overview renames a page and launches single-page and combined PDF exp
   const {context,nodes}=browser({name:'Facturen',pages:[page,{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.11');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.12');
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
   const cards=nodes.get('pageList').children;
@@ -186,4 +190,27 @@ test('An imported photo returns to the overview on cancel; an explicit paper pre
   n.get('fullImage').onclick();
   await n.get('confirmCrop').onclick();
   assert.equal(n.get('filterPaper').value,'a4');
+});
+
+test('Saving a large photo reuses the already encoded original and performs no additional pixel processing or large JPEG encoding',async()=>{
+  const b=browser({name:'',pages:[]},{filter:'color'});b.enableCamera(2800,3600);await boot(b);
+  const n=b.nodes;
+  await n.get('scanSingle').onclick();await n.get('captureButton').onclick();
+  n.get('fullImage').onclick();await n.get('confirmCrop').onclick();
+  const priorReads=b.pixelReads.length,priorEncodes=b.encodes.length;
+  await n.get('savePage').onclick();
+  assert.equal(n.get('homeScreen').hidden,false);
+  assert.equal(b.pixelReads.length,priorReads,'no second warp/filter during Save');
+  assert.equal(b.encodes.filter(([w,h])=>Math.max(w,h)>260).length,b.encodes.slice(0,priorEncodes).filter(([w,h])=>Math.max(w,h)>260).length,'no large JPEG encode during Save');
+  assert.ok(b.encodes.slice(priorEncodes).every(([w,h])=>Math.max(w,h)<=260));
+  const page=b.writes.at(-1).pages[0];
+  assert.equal(page.recipeVersion,1);assert.ok(page.source instanceof Blob);
+  assert.ok(page.thumb instanceof Blob);assert.equal(page.base,undefined);
+  assert.equal(n.get('toast').textContent,'Pagina opgeslagen');
+  await n.get('pageList').children[0].children[0].listeners.click();
+  assert.equal(n.get('filterScreen').hidden,false,'new recipe-only pages can be reopened');
+  const restored=await boot(browser({pages:[page]}));
+  assert.equal(restored.nodes.get('pageList').children.length,1,'recipe-only page survives reload');
+  await restored.nodes.get('pageList').children[0].children[0].listeners.click();
+  assert.equal(restored.nodes.get('filterScreen').hidden,false,'restored recipe can be edited');
 });

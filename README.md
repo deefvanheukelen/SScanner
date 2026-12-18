@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.11
+# Sumpel Scanner — versie 0.1.12
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -137,8 +137,10 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   browseropslag beschikbaar blijven. Dit is **geen** permanente back-up; wis je
   sitegegevens of gaat browseropslag verloren, dan kunnen de scans verdwijnen.
 - Maximumafmetingen: 4400 pixels lange zijde voor de ingelezen bron,
-  2600 pixels voor de gecorrigeerde werkversie en 3508 pixels lange zijde
-  voor een hoogwaardige PDF rechtstreeks uit de bron. Camerakwaliteit hangt bovendien af van
+  1800 pixels voor de gecorrigeerde schermpreview en 3508 pixels lange zijde
+  voor een hoogwaardige PDF rechtstreeks uit de bron. Nieuwe pagina’s bewaren
+  de originele foto, uitsnede, rotatie en filterinstellingen met een kleine miniatuur
+  in plaats van drie grote JPEG-versies. Camerakwaliteit hangt bovendien af van
   de browser en het toestel. PDF-export heeft drie resolutie-/compressieprofielen.
 - Randdetectie en automatische opname zijn heuristisch. Witte bladen op een witte
   tafel, schaduwen, gevouwen documenten en weinig contrast kunnen onjuiste of
@@ -147,13 +149,35 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 61 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 64 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.12
+
+- Opslaan bewaart de bronfoto, bewerkingsinstellingen en miniatuur rechtstreeks.
+  De perspectiefcorrectie, filterverwerking en JPEG-encodering op volle
+  resolutie worden niet opnieuw uitgevoerd bij het bewaren. Bij PDF-export
+  wordt de pagina uit de bronfoto opgebouwd op de gekozen resolutie.
+  Reeds gecodeerde originele JPEG-bestanden worden hergebruikt.
+- De lokale opslag wordt afgerond voordat de app meldt dat een pagina bewaard
+  is. In de browser zonder lokale opslag verschijnt een waarschuwing.
+- De randdetectie controleert of het gebied net binnen een kandidaat-rand
+  dezelfde kleurkarakteristiek heeft als het centrale papier. Hierdoor
+  wordt de buitenrand van een vel op een houten tafel verkozen boven een
+  donkere voorwerprand verder weg, ook bij sterkere schaduwen.
+- In handmatige scanmodus analyseert de app pas de genomen foto. In
+  automatische scanmodus blijft de live detectie actief; na de opname
+  controleert de app de daadwerkelijke foto opnieuw.
+- Getest: 64 automatische tests, inclusief een synthetische reproductie
+  van een schrift met rasterlijnen en laptoprand, opslag zonder
+  extra grote beeldbewerkingen en PDF-uitvoer in de drie kwaliteitsmodi.
+  Het aangeleverde screenshot is lokaal gebruikt voor controle maar
+  niet opgenomen in deze openbare projectbestanden.
 
 ## Wijzigingen 0.1.11
 

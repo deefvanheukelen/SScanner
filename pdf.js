@@ -38,7 +38,7 @@ export function pdfResolution(width,height,format){
   return {width,height,dpi:Math.round(Math.min(width*25.4/mm[0],height*25.4/mm[1])),format};
 }
 export function needsSourceRebuild(page,quality,format){
-  return quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
+  return page.recipeVersion===1||quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
 }
 export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
   const options=QUALITY[quality]||QUALITY.normal,images=[];
@@ -51,7 +51,7 @@ export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onP
       // High quality must use the original photo, not the already-compressed
       // 2600-pixel intermediate. Rectify directly at the target resolution.
       const source=await imageFromBlob(page.source,SOURCE_SIDE);
-      const base=await crop(source,page.points,format,quality==='high'?options.size:MASTER_SIDE);
+      const base=await crop(source,page.points,format,quality==='high'||page.recipeVersion===1?options.size:MASTER_SIDE);
       c=rotate(await filter(base,page.filter),page.turns||0);
       if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
     }else c=await imageFromBlob(page.image,options.size);
