@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.9
+# Sumpel Scanner — versie 0.1.10
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -35,7 +35,8 @@ cameratoegang: gebruik HTTPS via hosting.
 
 ## Testen op je smartphone
 
-1. Tik **Pagina scannen**. Houd een blad op een contrasterende achtergrond met
+1. Tik **Scannen** en kies **Eén pagina** of **Meerdere pagina's**.
+   Houd een blad op een contrasterende achtergrond met
    alle vier de hoeken in beeld. Kijk of een groene contour verschijnt.
 2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
    scherp herkend document wordt vanzelf opgenomen.
@@ -46,17 +47,23 @@ cameratoegang: gebruik HTTPS via hosting.
    appvenster. Knijp met twee vingers om in en uit te zoomen en sleep buiten
    een hoek om de foto te verschuiven. De grotere loep vergroot 8× tijdens
    het slepen. Uitzoomen toont de hele bronfoto zonder de uitsnijhoeken te
-   wijzigen. **Alles** selecteert de gehele foto.
+   wijzigen. **Alles** selecteert de gehele foto. **Annuleren** gaat direct
+   terug naar de camera (of naar het vorige scherm bij een geïmporteerde foto
+   of bij het opnieuw uitsnijden).
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
-   pagina die meteen schermvullend wordt getoond. Kies A0–A6 of Geen formaat
-   voor de gemeten verhouding. A4 is standaard. Ook hier kun je knijpen
+   pagina die meteen schermvullend wordt getoond. Pas hier is de keuze uit
+   A0–A6 of **Origineel** beschikbaar. Standaard blijft de gemeten verhouding
+   behouden; een ander standaardformaat kan in de instellingen voor na het
+   bevestigen van de crop gekozen worden. Ook hier kun je knijpen
    en verschuiven. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
-5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
-   de volgorde te wijzigen; het potlood opent de bewerking opnieuw. Tik op
+5. Tik **Opslaan**. Bij één pagina keer je terug naar het overzicht; bij meerdere
+   pagina's opent de camera opnieuw totdat je via de terugpijl teruggaat.
+   Gebruik de pijlen in het overzicht om de volgorde te wijzigen; tik op de
+   foto of het potlood om de bewerking opnieuw te openen. Tik op
    de paginanaam om deze te wijzigen.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
    **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
-   en formaat (standaard Zoals gescand). Hoog verwerkt de bronfoto rechtstreeks
+   en formaat (standaard Origineel: het opgeslagen formaat van iedere pagina). Hoog verwerkt de bronfoto rechtstreeks
    voor maximaal circa 300 dpi op A4; Normaal maximaal circa 150 dpi en Compact
    circa 100 dpi. De werkelijke resolutie (pixels en dpi) staat na exporteren op
    het scherm. Bij een kleine bron worden geen pixels kunstmatig toegevoegd.
@@ -134,13 +141,35 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 46 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 54 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.10
+
+- Randdetectie en uitsnijden zijn vrij van papiersjablonen. Tijdens de
+  hoekbewerking is er geen formaatkeuze. Na bevestiging verschijnt de
+  formaatkeuze in het verbeterscherm. Nieuwe scans gebruiken standaard
+  Origineel; de oude standaard A4 wordt bij de update eenmaal naar Origineel
+  omgezet. Een voorkeur kan opnieuw worden ingesteld na het uitsnijden.
+- Annuleren in de crop-editor gaat zonder bevestigingsdialoog naar het vorige
+  scherm: de camera, het overzicht bij foto-import, of het verbeterscherm
+  bij opnieuw uitsnijden. Eerder opgeslagen pagina's blijven behouden.
+- De knop Scannen opent bovenaan een keuzemenu met Eén pagina en Meerdere
+  pagina's. De eenvoudige meerpagina-modus heropent de camera na elke
+  opgeslagen pagina. De terugpijl voltooit de reeks; alle pagina's staan in
+  het bestaande overzicht. Er is nog geen aparte documentgroepering.
+- Een tik op de foto in het overzicht opent dezelfde bewerking als het potlood.
+- Origineel vervangt Geen formaat. In PDF-export betekent Origineel dat
+  het opgeslagen formaat van iedere pagina behouden blijft. Er is geen
+  dubbele optie Origineel. De PDF-resolutie en kwaliteit uit 0.1.9 blijven.
+- Tests voor vier niet-A4-vormen en de werkelijke HTML-navigatie, menu,
+  annuleren, vrije crop, voorinstelling na crop, meerpagina-opname, thumbnail
+  en PDF-formaat. Mobiele weergave en camera zijn niet op een echte telefoon getest.
 
 ## Wijzigingen 0.1.9
 

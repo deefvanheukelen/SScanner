@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography,paperDimensions,normalizePaper,PAPER_MM} from '../js/vision.js';
+import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography,paperDimensions,normalizePaper,PAPER_MM,FILTER_VERSION,requiresRefilter} from '../js/vision.js';
 import {buildPdf,safeName} from '../js/pdf.js';
+import {PREVIEW_SIDE} from '../js/images.js';
 function sample(w=220,h=280){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const left=40-y*.055,right=190-y*.025,top=30+x*.13,bottom=236+x*.09;const paper=x>left&&x<right&&y>top&&y<bottom;const shade=paper?(x>60&&x<150&&y%16<2?45:213+x*.15):50;const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=shade;data[i+3]=255}return {data,width:w,height:h}}
 test('Recognizes an inclined high-contrast document',()=>{const r=detectDocument(sample());assert.ok(r.quad,'document detected');assert.ok(validQuad(r.quad));assert.ok(r.confidence>.56);assert.ok(r.quad[0].x>.1&&r.quad[0].x<.25);assert.ok(r.quad[0].y>.10&&r.quad[0].y<.22);assert.ok(r.quad[2].x>.75&&r.quad[2].y>.80)});
 test('Blank uniform image does not invent page boundaries',()=>{const data=new Uint8ClampedArray(128*128*4).fill(180);assert.equal(detectDocument({data,width:128,height:128}).quad,null)});
@@ -92,9 +93,9 @@ test('Detects faint page edges even with a smooth lighting gradient across the t
 test('Quick perspective preview keeps the same aspect ratio and full export remains high resolution',()=>{
   const width=1800,height=2400,data=new Uint8ClampedArray(width*height*4).fill(220);
   const points=[{x:.08,y:.08},{x:.94,y:.12},{x:.92,y:.91},{x:.10,y:.93}];
-  const preview=warpDocument({data,width,height},points,1280);
+  const preview=warpDocument({data,width,height},points,PREVIEW_SIDE);
   const full=warpDocument({data,width,height},points,2600);
-  assert.equal(Math.max(preview.width,preview.height),1280);
+  assert.equal(Math.max(preview.width,preview.height),1800);
   assert.ok(Math.max(full.width,full.height)>2000);
   assert.ok(Math.abs(preview.width/preview.height-full.width/full.height)<.002);
   assert.equal(data[0],220);
@@ -168,19 +169,66 @@ test('PDF media boxes have exact ISO dimensions and the scan occupies the entire
   const [,w,h]=original.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
   assert.ok(Math.abs(Number(w)/Number(h)-3)<1e-6);
 });
-test('Black-and-white filter retains faint gray print and fine lines in both bright and shadowed areas',()=>{
-  const width=320,height=410,data=new Uint8ClampedArray(width*height*4);
+test('Black-and-white filter retains faint gray print, thin lines and text on gray headings in bright and shadowed areas',()=>{
+  const width=480,height=680,data=new Uint8ClampedArray(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const paper=x<160?235:145,thin=y===100||y===200,kind=y===300;
-    const value=thin?paper-16:kind?paper-45:paper;
+    const paper=x<240?235:145,bar=y>=195&&y<220,textInBar=y>=205&&y<209,thin=y===100||y===300;
+    const value=bar?Math.round(paper*(textInBar?.42:.68)):thin?paper-16:y===400?Math.round(paper*.35):paper;
     const i=(y*width+x)*4;data[i]=data[i+1]=data[i+2]=value;data[i+3]=255;
   }
-  const out=filterImage({data,width,height},'bw').data;
-  for(const x of [70,250]){
+  const out=filterImage({data,width,height},'bw').data,auto=filterImage({data,width,height},'auto').data;
+  for(const x of [70,350]){
     const get=y=>out[(y*width+x)*4];
-    assert.ok(get(50)>=245,'paper remains white');
-    assert.ok(get(100)<215,'fine light line still visible');
-    assert.ok(get(300)<100,'dark detail has strong contrast');
-    assert.ok(get(100)>get(300),'retains rather than binarizes tones');
+    assert.ok(get(50)>=250,'paper remains white');
+    assert.ok(get(100)<=232&&get(100)>=175,'fine light line still visible without turning black');
+    assert.ok(get(99)>=250&&get(101)>=250,'one-pixel line does not grow thicker');
+    assert.ok(get(200)>=100&&get(200)<=185,'gray table cell must stay gray, not black or white');
+    assert.ok(get(200)-get(206)>=45,'dark text is clearly distinct on gray background');
+    assert.ok(get(400)<85,'dark print has strong contrast');
+    assert.ok(get(100)>get(200)&&get(200)>get(206),'retains rather than binarizes tones');
+    assert.ok(auto[(200*width+x)*4]<220&&auto[(200*width+x)*4]-auto[(206*width+x)*4]>40,'Auto also preserves the gray header');
+  }
+});
+test('Auto gently whitens warm low-contrast paper while keeping faint print and colored markings',()=>{
+  const width=300,height=440,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=(y*width+x)*4,shade=x<150?1:.7;
+    const rgb=y===100?[197,189,176]:y>=240&&y<250?[60,102,175]:[226,219,206];
+    for(let k=0;k<3;k++)data[i+k]=rgb[k]*shade;data[i+3]=255;
+  }
+  const img={data,width,height},out=filterImage(img,'auto').data;
+  for(const x of [40,250]){
+    const p=y=>Array.from(out.slice((y*width+x)*4,(y*width+x)*4+3));
+    const paper=p(50),ink=p(100),stamp=p(245);
+    assert.ok(Math.min(...paper)>=247,JSON.stringify(paper));
+    assert.ok(Math.min(...paper)-Math.min(...ink)>=20,'faint print visually distinct');
+    assert.ok(stamp[2]-stamp[0]>=70,'colored stamp still blue');
+  }
+  assert.deepEqual(filterImage(img,'color').data,data,'unfiltered scan does not change');
+});
+test('Only older Auto and Zwart-wit pages need to be rebuilt with the new filter',()=>{
+  for(const filter of ['auto','bw']){
+    assert.ok(requiresRefilter({filter,filterVersion:2}));
+    assert.ok(!requiresRefilter({filter,filterVersion:FILTER_VERSION}));
+  }
+  for(const filter of ['color','gray'])assert.ok(!requiresRefilter({filter}));
+});
+
+test('Free detection and default perspective correction accept long receipts, landscape sheets and squares without forcing A4',()=>{
+  const width=320,height=320;
+  for(const [x0,y0,x1,y1] of [[85,25,210,292],[22,104,298,210],[62,62,254,254],[92,19,183,300]]){
+    const data=new Uint8ClampedArray(width*height*4);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const paper=x>=x0&&x<=x1&&y>=y0&&y<=y1,ink=paper&&x>=x0+15&&x<=x1-15&&y>y0+12&&y<y1-12&&y%17===0;
+      const i=(y*width+x)*4,v=paper?(ink?85:239):70;data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;
+    }
+    const input={data,width,height},r=detectDocument(input);
+    assert.ok(r.quad&&r.confidence>=.72);
+    const expected=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+    expected.forEach(([x,y],i)=>assert.ok(Math.hypot(r.quad[i].x-x/319,r.quad[i].y-y/319)<.025));
+    const rect=warpDocument(input,r.quad,2600),ratio=(x1-x0)/(y1-y0);
+    assert.ok(Math.abs(rect.width/rect.height-ratio)<.035,'free ratio');
+    const a4=warpDocument(input,r.quad,2600,'a4');
+    assert.ok(Math.abs(a4.width/a4.height-(a4.width>a4.height?297/210:210/297))<.025,'A4 only after explicit choice');
   }
 });

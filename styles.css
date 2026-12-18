@@ -35,7 +35,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .editor-screen{height:100%;min-height:0}
 #cropScreen .crop-stage{width:100%;max-width:none;flex:1 1 0;min-height:110px;margin:0;border-radius:0}
 #cropScreen .editor-instructions{padding:5px 8px}
-.crop-tools{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px max(6px,env(safe-area-inset-right)) 5px max(6px,env(safe-area-inset-left))}
+.crop-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:5px max(6px,env(safe-area-inset-right)) 5px max(6px,env(safe-area-inset-left))}
 .crop-tools .button{min-height:44px;font-size:13px;padding:6px 3px;white-space:normal}
 .install-home{margin-bottom:16px;min-height:44px;font-size:15px}
 @media(min-width:650px){.crop-tools{width:min(100%,760px)}}
@@ -61,3 +61,17 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .page-buttons button{width:100%;height:40px;min-width:0;padding:0}
 .page-buttons .pdf-action{background:#eff5d9;color:#527a16}
 @media(max-width:350px){.page-card{gap:7px;padding:8px}.page-buttons{gap:3px}.page-buttons button{height:38px}.page-buttons button svg{width:18px;height:18px}.home-actions .large{font-size:16px}.page-thumb{height:98px}}
+
+/* Only visible while pinching (or briefly after). The label never intercepts touches. */
+.zoom-value{position:absolute;z-index:3;top:10px;left:50%;transform:translateX(-50%);pointer-events:none;user-select:none;background:#132434e8;color:#fff;border-radius:20px;padding:5px 13px;font-size:15px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0002}
+#cropStatus:not([hidden])+.zoom-value{top:46px}
+
+/* Scan mode menu anchored above the main action; ordinary buttons remain
+   keyboard accessible. It closes when opening another screen. */
+.scan-action{position:relative;min-width:0}
+.scan-options{position:absolute;bottom:calc(100% + 9px);right:0;left:0;min-width:168px;background:white;border:1px solid #d7e1eb;border-radius:12px;padding:4px;box-shadow:0 6px 24px #172b4033;z-index:8}
+.scan-options button{background:white;border:0;border-radius:8px;color:var(--ink);width:100%;display:flex;align-items:center;text-align:left;gap:8px;padding:10px 8px;min-height:48px;font-weight:600;font-size:15px;line-height:1.2}
+.scan-options button:active,.scan-options button:hover{background:var(--blue-pale);color:var(--blue-deep)}
+.scan-options button svg{color:var(--blue);width:21px;height:21px}
+.page-thumb-button{display:block;width:100%;padding:0;border:0;border-radius:7px;background:transparent;cursor:pointer}
+.page-thumb-button:active .page-thumb{opacity:.8}

@@ -244,6 +244,8 @@ function refineLines(q,g,w,h){
   }
   return validQuad(refined,.075)?refined:q;
 }
+// Detection accepts only image pixels. ISO paper dimensions never enter
+// candidate selection; receipts, cards and landscape sheets are equal candidates.
 export function detectDocument({data,width:w,height:h}){
   if(w<30||h<30)return {quad:null,confidence:0,sharpness:0};
   const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h),mean=mean3x3(g,w,h);let best=null,bestScore=.52,bestStrong=false,bestRank=.52,bestLine=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};
@@ -376,32 +378,47 @@ export function warpDocument({data,width,height},quad,maxSide=2600,format="origi
   }
   return {data:out,width:w,height:h}
 }
+// Bump whenever Auto or Zwart-wit changes, so previews and exports of older
+// scans can be rebuilt from the stored unfiltered source.
+export const FILTER_VERSION=3;
+export function requiresRefilter(page){
+  return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;
+}
 export function filterImage({data,width:w,height:h},mode){
   const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};
   const n=w*h,gray=new Uint8Array(n);
   for(let i=0,k=0;i<n;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
   if(mode==='gray'){for(let i=0,k=0;i<n;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}
-  // Local background estimation from high luminance percentile in blocks.
-  // Interpolation prevents block seams and preserves small text and color.
-  const block=Math.max(16,Math.round(Math.max(w,h)/(mode==='bw'?32:24))),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
+  // Estimate the lighting over larger areas, not at individual characters
+  // or narrow printed bands. A high percentile deliberately ignores ink.
+  const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     hist.fill(0);let count=0;for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
-    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.83))
+    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.90))
   }
+  // Continuous, monotonic tone curve. The previous narrow curve mapped
+  // gray headers AND their dark text to black. Retain the full tonal range,
+  // keep antialiased letter edges thin, and never dilate ink into neighbors.
+  const bwCurve=new Uint8Array(1025);
+  if(mode==='bw')for(let j=0;j<=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));
   for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
     for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
       const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;
       if(mode==='bw'){
-        // White paper, black ink, and a continuous grayscale ramp for faint
-        // text/line edges. A hard threshold erased light-grey fine print.
-        const center=gray[i],near=(gray[x>0?i-1:i]+gray[x<w-1?i+1:i]+gray[y>0?i-w:i]+gray[y<h-1?i+w:i])/4;
-        const darkness=Math.max(0,local-center)+Math.max(0,near-center)*.42;
-        const relative=darkness/Math.max(65,local);
-        const ink=clamp((relative-.010)/.185,0,1);
-        const bw=Math.round(255*(1-Math.pow(ink,.78)));
+        const ratio=gray[i]/Math.max(65,local);
+        const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];
         out[k]=out[k+1]=out[k+2]=bw;
+      }else{
+        // A little more white on neutral paper highlights. Keep color in
+        // text, stamps, and photos; do not threshold faint gray print.
+        const factor=Math.min(2.4,249/Math.max(85,local));
+        const chroma=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2]);
+        const white=.55*clamp((gray[i]/Math.max(85,local)-.95)/.05,0,1)*clamp((30-chroma)/18,0,1);
+        for(let c=0;c<3;c++){
+          const value=clamp((data[k+c]*factor-128)*1.12+128);
+          out[k+c]=value+(255-value)*white;
+        }
       }
-      else {const factor=Math.min(2.4,245/Math.max(85,local));for(let c=0;c<3;c++)out[k+c]=clamp((data[k+c]*factor-128)*1.12+128)}
     }
   }
   return {data:out,width:w,height:h}
