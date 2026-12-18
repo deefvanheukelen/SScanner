@@ -21,23 +21,31 @@ function toQuad(hull){
 }
 function otsu(hist,n){let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let back=0,bs=0,best=-1,t=128;for(let i=0;i<256;i++){back+=hist[i];if(!back)continue;const front=n-back;if(!front)break;bs+=i*hist[i];const d=bs/back-(sum-bs)/front,score=back*front*d*d;if(score>best){best=score;t=i}}return t}
 function percentile(hist,n,q){let s=0;for(let i=0;i<256;i++){s+=hist[i];if(s>=n*q)return i}return 255}
-function components(mask,w,h,visit,minFraction=.035){
-  // Connected foreground; retain at most two points per row for convex hull.
-  const seen=new Uint8Array(mask.length),queue=new Int32Array(mask.length);
+function components(mask,w,h,visit,minFraction=.035,workspace){
+  // Reuse flood-fill buffers and don't allocate arrays or closures for every
+  // pixel / tiny speck. Build row extrema only for sufficiently large regions.
+  const seen=workspace?.seen||new Uint8Array(mask.length),queue=workspace?.queue||new Int32Array(mask.length);
+  seen.fill(0);const minX=new Int16Array(h),maxX=new Int16Array(h),minimum=w*h*minFraction;
   for(let start=0;start<mask.length;start++){
     if(!mask[start]||seen[start])continue;
     let head=0,tail=1;queue[0]=start;seen[start]=1;
-    const minX=new Int16Array(h);minX.fill(w);const maxX=new Int16Array(h);maxX.fill(-1);
-    let ymin=h,ymax=0;
     while(head<tail){
-      const k=queue[head++],x=k%w,y=(k/w)|0;
-      if(x<minX[y])minX[y]=x;if(x>maxX[y])maxX[y]=x;if(y<ymin)ymin=y;if(y>ymax)ymax=y;
-      if(x>0)push(k-1);if(x<w-1)push(k+1);if(y>0)push(k-w);if(y<h-1)push(k+w);
-      function push(j){if(mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}}
+      const k=queue[head++],x=k%w;
+      let j=k-1;if(x>0&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
+      j=k+1;if(x<w-1&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
+      j=k-w;if(k>=w&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
+      j=k+w;if(j<mask.length&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
     }
-    if(tail<w*h*minFraction||ymax-ymin<h*.12)continue;
-    const points=[];for(let y=ymin;y<=ymax;y++)if(maxX[y]>=0){points.push({x:minX[y]/(w-1),y:y/(h-1)});if(maxX[y]!==minX[y])points.push({x:maxX[y]/(w-1),y:y/(h-1)})}
-    visit(points,tail)
+    if(tail<minimum||tail>w*h*.95)continue;
+    minX.fill(w);maxX.fill(-1);let ymin=h,ymax=0;
+    for(let i=0;i<tail;i++){
+      const k=queue[i],x=k%w,y=(k/w)|0;
+      if(x<minX[y])minX[y]=x;if(x>maxX[y])maxX[y]=x;if(y<ymin)ymin=y;if(y>ymax)ymax=y;
+    }
+    if(ymax-ymin<h*.12)continue;
+    const points=[];
+    for(let y=ymin;y<=ymax;y++)if(maxX[y]>=0){points.push({x:minX[y]/(w-1),y:y/(h-1)});if(maxX[y]!==minX[y])points.push({x:maxX[y]/(w-1),y:y/(h-1)})}
+    visit(points,tail);
   }
 }
 function grayAndGradient(data,w,h){
@@ -47,7 +55,7 @@ function grayAndGradient(data,w,h){
     // have nearly identical luminance but a different colour.
     const chroma=Math.max(r,green,b)-Math.min(r,green,b);
     g[i]=clamp(Math.round(r*.299+green*.587+b*.114-.48*chroma));hist[g[i]]++}
-  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const k=y*w+x;const dx=g[k+1]-g[k-1],dy=g[k+w]-g[k-w];grad[k]=Math.hypot(dx,dy);if(x>w*.12&&x<w*.88&&y>h*.12&&y<h*.88){const lap=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];sharp+=lap*lap;interior++}}
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const k=y*w+x;const dx=g[k+1]-g[k-1],dy=g[k+w]-g[k-w];grad[k]=Math.sqrt(dx*dx+dy*dy);if(x>w*.12&&x<w*.88&&y>h*.12&&y<h*.88){const lap=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];sharp+=lap*lap;interior++}}
   return {g,hist,grad,sharpness:sharp/Math.max(1,interior)}
 }
 function edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;
@@ -95,7 +103,7 @@ function paperEvidence(q,g,w,h){
 }
 export function detectDocument({data,width:w,height:h}){
   if(w<30||h<30)return {quad:null,confidence:0,sharpness:0};
-  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h);let best=null,bestScore=.52;
+  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h);let best=null,bestScore=.52,bestStrong=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};
   const consider=(points,count,edge=false)=>{
     const hull=convexHull(points),quad=toQuad(hull);if(!quad||!validQuad(quad,.075))return;
     const a=area(quad),ha=area(hull);if(a>.94||a/ha<.76)return;
@@ -119,17 +127,25 @@ export function detectDocument({data,width:w,height:h}){
     const score=strong?
       .23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0):
       .12*weakStrength+.12*weakCoverage+.30*Math.min(1,a/.72)+.12*(a/ha)+.10*angleScore+.24*evidence.weakPositive-.15*evidence.weakNegative-.055-(edge?.035:0);
-    if(score>bestScore){bestScore=score;best=quad}
+    if(score>bestScore){bestScore=score;best=quad;bestStrong=strong&&evidence.positive>=.84&&coverage>=.85&&a>=.46}
   };
   // Look for light paper at several brightness levels. Lower thresholds keep
   // shadowed portions of a page connected when the background is darker;
   // high percentile thresholds help with pale backgrounds and uneven light.
   const t=otsu(hist,n),p55=percentile(hist,n,.55),p80=percentile(hist,n,.8),mask=new Uint8Array(n);
   const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-2,p80-5,p80-7,p55-3].map(v=>Math.round(clamp(v))))];
-  for(const threshold of ts){if(threshold<12||threshold>254)continue;for(let i=0;i<n;i++)mask[i]=g[i]>threshold;components(mask,w,h,(p,c)=>consider(p,c))}
+  let passes=0;
+  for(const threshold of ts){
+    if(threshold<12||threshold>254)continue;
+    for(let i=0;i<n;i++)mask[i]=g[i]>threshold;
+    components(mask,w,h,(p,c)=>consider(p,c),.035,workspace);
+    // Stop only for a large page with strong, consistent outer edges. Weak
+    // or ambiguous scenes still use all thresholds and contour fallbacks.
+    if(++passes>=2&&bestStrong&&bestScore>=.91)break;
+  }
   if(!best||bestScore<.78){
     mask.fill(0);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(grad[i]>39){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}}
-    components(mask,w,h,(p,c)=>consider(p,c,true),.012)
+    components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace)
   }
   // Faint contours can survive a gradual lighting change even when no
   // global intensity threshold separates all of the sheet from the table.
@@ -142,9 +158,9 @@ export function detectDocument({data,width:w,height:h}){
     mask.fill(0);
     for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
       const i=y*w+x,dx=smooth[i+1]-smooth[i-1],dy=smooth[i+w]-smooth[i-w];
-      if(Math.hypot(dx,dy)>=3.8){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}
+      if(dx*dx+dy*dy>=14.44){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}
     }
-    components(mask,w,h,(p,c)=>consider(p,c,true),.012);
+    components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace);
   }
   return {quad:best,confidence:best?bestScore:0,sharpness}
 }
@@ -161,12 +177,23 @@ export function warpDocument({data,width,height},quad,maxSide=2600){
   let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
   const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));
   const M=homography(q),out=new Uint8ClampedArray(w*h*4);
-  for(let y=0;y<h;y++){const v=y/(h-1);for(let x=0;x<w;x++){
-    const u=x/(w-1),den=M[6]*u+M[7]*v+1;
-    const sx=clamp((M[0]*u+M[1]*v+M[2])/den,0,width-1),sy=clamp((M[3]*u+M[4]*v+M[5])/den,0,height-1);
-    const ix=Math.floor(sx),iy=Math.floor(sy),fx=sx-ix,fy=sy-iy,j=(iy*width+ix)*4,jx=(iy*width+Math.min(width-1,ix+1))*4,jy=(Math.min(height-1,iy+1)*width+ix)*4,jxy=(Math.min(height-1,iy+1)*width+Math.min(width-1,ix+1))*4,k=(y*w+x)*4;
-    for(let c=0;c<3;c++)out[k+c]=(data[j+c]*(1-fx)+data[jx+c]*fx)*(1-fy)+(data[jy+c]*(1-fx)+data[jxy+c]*fx)*fy;out[k+3]=255
-  }}
+  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);
+  const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;
+  let k=0;
+  for(let y=0;y<h;y++){
+    const v=y*invH;
+    let nx=M[1]*v+M[2],ny=M[4]*v+M[5],den=M[7]*v+1;
+    for(let x=0;x<w;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){
+      const sx=Math.max(0,Math.min(maxX,nx/den)),sy=Math.max(0,Math.min(maxY,ny/den));
+      const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;
+      const j=iy*stride+ix*4,jx=j+(ix<maxX?4:0),jy=j+(iy<maxY?stride:0),jxy=jy+(ix<maxX?4:0);
+      const a=(1-fx)*(1-fy),b=fx*(1-fy),c=(1-fx)*fy,d=fx*fy;
+      out[k]=data[j]*a+data[jx]*b+data[jy]*c+data[jxy]*d;
+      out[k+1]=data[j+1]*a+data[jx+1]*b+data[jy+1]*c+data[jxy+1]*d;
+      out[k+2]=data[j+2]*a+data[jx+2]*b+data[jy+2]*c+data[jxy+2]*d;
+      out[k+3]=255;
+    }
+  }
   return {data:out,width:w,height:h}
 }
 export function filterImage({data,width:w,height:h},mode){

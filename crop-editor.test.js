@@ -23,3 +23,17 @@ test('Viewport mapping is reversible and does not change original crop coordinat
   for(const p of q){const v=shown(r,p);assert.ok(Math.abs((v.x-r.x)/r.w-p.x)<1e-10);assert.ok(Math.abs((v.y-r.y)/r.h-p.y)<1e-10)}
   assert.equal(JSON.stringify(q),original);
 });
+test('Larger user zoom permits panning to both original image boundaries',()=>{
+  const w=390,h=730,iw=1920,ih=1080;
+  const left=cropViewport(w,h,iw,ih,q,false,3,{x:1e6,y:1e6});
+  const right=cropViewport(w,h,iw,ih,q,false,3,{x:-1e6,y:-1e6});
+  assert.ok(left.scale>cropViewport(w,h,iw,ih,q,false).scale*2.9);
+  assert.ok(Math.abs(left.x-left.pad)<1e-8);
+  assert.ok(Math.abs(right.x+right.w-(w-right.pad))<1e-8);
+});
+test('Phone magnifier is large and stays in the work area',async()=>{
+  const {magnifierGeometry}=await import('../js/crop-editor.js');
+  const g=magnifierGeometry(390,700,{x:40,y:40});
+  assert.ok(g.radius>=85&&g.zoom===5);
+  assert.ok(g.x-g.radius>=0&&g.x+g.radius<=390&&g.y-g.radius>=0&&g.y+g.radius<=700);
+});

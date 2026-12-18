@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.2
+# Sumpel Scanner — versie 0.1.3
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -40,10 +40,11 @@ cameratoegang: gebruik HTTPS via hosting.
 2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
    scherp herkend document wordt vanzelf opgenomen.
 3. Controleer de hoeken. Het uitsnijkader vergroot het gevonden document, maar
-   de oorspronkelijke foto blijft intact. Sleep de hoeken indien nodig; tijdens
-   het slepen verschijnt een vergroot detail. **Zoom uit** toont de hele bronfoto
-   en **Zoom in** vergroot opnieuw de gekozen vierhoek. **Alles selecteren**
-   kiest de volledige foto als uitsnijding.
+   de oorspronkelijke foto blijft intact. Het uitsnijdscherm vult het hele
+   appvenster. Met **+** en **−** kun je verder zoomen; sleep buiten een hoek
+   om de foto te verschuiven. De grotere loep vergroot 5× tijdens het slepen.
+   **Overzicht** toont de hele bronfoto, **Pagina** past de gekozen vierhoek
+   maximaal in het venster en **Alles** selecteert de gehele foto.
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
    pagina. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
 5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
@@ -94,8 +95,10 @@ De PDF-writer maakt een PDF 1.4 met JPEG-afbeeldingen, paginaboom en cross-refer
 
 Er is bewust geen externe OpenCV.js- of jsPDF-dependency toegevoegd: deze eerste
 versie is compact, zelfvoorzienend en volledig offline na een succesvolle cache.
-Bij toekomstige updates verhoog je de versie in sw.js zodat de browser de nieuwe
-bestanden ophaalt. Als de browser een oude versie behoudt, sluit de PWA en open
+Bij toekomstige updates verhoog je de versie in sw.js, package.json, de
+HTML-versie en alle versiequery's in HTML en JavaScript-imports. De cache bevat
+exact dezelfde versie-URL's, zodat een oudere actieve service worker geen oude
+code voor een nieuwe URL kan teruggeven. Als de browser een oude versie behoudt, sluit de PWA en open
 ze opnieuw, of wis alleen de sitecache (niet de sitegegevens als scans behouden
 moeten blijven).
 
@@ -116,13 +119,30 @@ moeten blijven).
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: twintig Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: drieëntwintig Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.3
+
+- Aparte schermvullende uitsnij-editor zonder header; extra zoomknoppen,
+  verschuifbare foto en grotere 5×-loep.
+- Gebruik van recente camerahoeken zonder tweede automatische detectie.
+  Zonder recente hoeken verschijnt de foto eerst; randdetectie loopt op de
+  achtergrond en overschrijft geen handmatige aanpassingen.
+- Snellere flood-fill en perspectiefcorrectie; overdracht van pixelbuffers
+  zonder extra kopie. Na bevestigen wordt alleen het schermvoorbeeld (max.
+  1280 pixels lange zijde; kleinere bronnen worden niet vergroot) rechtgezet.
+  Volledige bron en correctie tot 2600 pixels blijven behouden bij opslaan.
+- Preview wordt rechtstreeks op canvas getekend in plaats van een extra
+  JPEG encode/decode. Opslaan kan nog enige verwerkingstijd vragen.
+- Versiegebonden cache-URL's om gemengde versies van oude en nieuwe JavaScript
+  te vermijden bij updates. De nieuwe mobiele schermweergave en timings
+  zijn nog niet op een echte telefoon geverifieerd.
 
 ## Wijzigingen 0.1.2
 

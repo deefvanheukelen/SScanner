@@ -89,3 +89,13 @@ test('Detects faint page edges even with a smooth lighting gradient across the t
   }
   const r=detectDocument(scene);assertPaper(r);assert.ok(r.confidence>=.72);
 });
+test('Quick perspective preview keeps the same aspect ratio and full export remains high resolution',()=>{
+  const width=1800,height=2400,data=new Uint8ClampedArray(width*height*4).fill(220);
+  const points=[{x:.08,y:.08},{x:.94,y:.12},{x:.92,y:.91},{x:.10,y:.93}];
+  const preview=warpDocument({data,width,height},points,1280);
+  const full=warpDocument({data,width,height},points,2600);
+  assert.equal(Math.max(preview.width,preview.height),1280);
+  assert.ok(Math.max(full.width,full.height)>2000);
+  assert.ok(Math.abs(preview.width/preview.height-full.width/full.height)<.002);
+  assert.equal(data[0],220);
+});
