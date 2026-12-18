@@ -18,7 +18,7 @@ test('Detects all corners of a rendered perspective photograph',async()=>{
 });
 
 // A phone-shaped cast shadow is not a document, even with strong edges.
-function shadowScene({paper=true,overlap=false,ambient=80,soft=3}={}){
+function shadowScene({paper=true,overlap=false,ambient=80,soft=3,noise=0,warm=false}={}){
   const width=246,height=320,data=new Uint8ClampedArray(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const inside=x>=25&&x<=221&&y>=22&&y<=297;
@@ -27,8 +27,9 @@ function shadowScene({paper=true,overlap=false,ambient=80,soft=3}={}){
     const d=Math.min(x-left,right-x,y-top,bottom-y);
     const shadow=Math.max(0,Math.min(1,(d+soft)/(2*soft)));
     const text=paper&&inside&&x>45&&x<197&&y>46&&y<278&&y%17<2;
-    const gray=Math.round((text?52:base)*(1-.59*shadow));
-    const i=(y*width+x)*4;data[i]=data[i+1]=data[i+2]=gray;data[i+3]=255;
+    const grain=noise*((x*17+y*29+x*y*3)%5-2)/2;
+    const gray=Math.round((text?52:base)*(1-.59*shadow)+grain);
+    const i=(y*width+x)*4;data[i]=gray+(warm&&!inside?8:0);data[i+1]=gray;data[i+2]=gray-(warm&&!inside?17:0);data[i+3]=255;
   }
   return {data,width,height};
 }
@@ -62,4 +63,29 @@ test('Preserves the perspective-photo corners under a broad neutral phone shadow
   const expected=[{x:.19,y:.10},{x:.85,y:.169},{x:.81,y:.892},{x:.11,y:.808}];
   assert.ok(found.quad&&found.confidence>=.72,JSON.stringify(found));
   expected.forEach((p,i)=>assert.ok(Math.hypot(p.x-found.quad[i].x,p.y-found.quad[i].y)<.04,JSON.stringify(found)));
+});
+
+test('Detects light paper on a nearly matching grey table (15 and 7 levels contrast)',()=>{
+  for(const ambient of [220,228]){const r=detectDocument(shadowScene({ambient,noise:2}));assertPaper(r);assert.ok(r.confidence>=.72,"eligible for stable automatic capture");}
+});
+test('Detects white paper against a pale warm tabletop using colour contrast',()=>{
+  const r=detectDocument(shadowScene({ambient:232,noise:2,warm:true}));assertPaper(r);assert.ok(r.confidence>=.72);
+});
+test('Rejects an almost flat surface with faint rectangular shadow and grain',()=>{
+  const width=246,height=320,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const dark=x>=55&&x<=185&&y>=60&&y<=265?8:0;
+    const k=(y*width+x)*4;data[k]=data[k+1]=data[k+2]=235-dark+((x*19+y*13)%5-2);data[k+3]=255;
+  }
+  assert.equal(detectDocument({data,width,height}).quad,null);
+});
+
+test('Detects faint page edges even with a smooth lighting gradient across the table',()=>{
+  const scene=shadowScene({ambient:228,noise:1});
+  for(let y=0;y<scene.height;y++)for(let x=0;x<scene.width;x++){
+    const ramp=Math.round(15*x/(scene.width-1)-7);
+    const i=(y*scene.width+x)*4;
+    for(let c=0;c<3;c++)scene.data[i+c]+=ramp;
+  }
+  const r=detectDocument(scene);assertPaper(r);assert.ok(r.confidence>=.72);
 });

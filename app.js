@@ -4,10 +4,16 @@ import {fullQuad} from './vision.js';
 import {canvasBlob,drawScaled,imageFromBlob,detect,crop,filter,rotate} from './images.js';
 import {readDraft,saveDraft} from './storage.js';
 import {exportPdf,safeName,downloadBlob} from './pdf.js';
-const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scan',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
+const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto'},editor:null,pdf:null,installEvent:null};
 let thumbUrls=[],previewUrl=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0;
 const editor=new CropEditor($('cropCanvas'));
+function syncCropZoom(){
+  $('cropZoom').textContent=editor.focused?'Zoom uit':'Zoom in';
+  $('cropZoom').setAttribute('aria-label',editor.focused?'Zoom uit naar de hele foto':'Zoom in op de geselecteerde pagina');
+}
+function setCrop(image,points,focused=true){editor.set(image,points,focused);syncCropZoom()}
+$('cropZoom').onclick=()=>{editor.toggleFocus();syncCropZoom()};
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function busy(text){$('busyText').textContent=text;$('busy').hidden=false;working=true}
@@ -64,7 +70,7 @@ async function prepareImage(image,quad){
   // Redetect on the captured image: live frames can differ slightly.
   const result=await detect(image);const detected=result.confidence>=.62?result.quad:null;const points=detected||quad||insetQuad();
   state.editor={source:image,sourceBlob:await canvasBlob(image,.96),points,base:null,filter:state.settings.filter,turns:0,index:null,final:null};
-  show('crop');editor.set(image,points);if(!detected&&!quad)message('Geen duidelijke randen gevonden. Versleep de hoeken.')
+  show('crop');setCrop(image,points,Boolean(detected||quad));if(!detected&&!quad)message('Geen duidelijke randen gevonden. Versleep de hoeken.')
 }
 async function editPage(index){await task('Pagina openen…',async()=>{
   const p=state.pages[index],source=await imageFromBlob(p.source),base=await imageFromBlob(p.base,2600);state.editor={source,sourceBlob:p.source,points:p.points,base,baseBlob:p.base,filter:p.filter,turns:p.turns,index,final:p.image};show('filter');syncFilters();await preview()
@@ -74,10 +80,10 @@ async function preview(){
   const e=state.editor;if(!e?.base)return;const c=drawScaled(e.base,1500),result=rotate(await filter(c,e.filter),e.turns),blob=await canvasBlob(result,.88);
   clearPreview();previewUrl=URL.createObjectURL(blob);$('filterPreview').src=previewUrl
 }
-$('detectAgain').onclick=()=>task('Randen herkennen…',async()=>{const r=await detect(state.editor.source);if(r.quad&&r.confidence>=.62)editor.set(state.editor.source,r.quad);else message('Geen duidelijke paginaranden gevonden.')});
-$('fullImage').onclick=()=>editor.set(state.editor.source,fullQuad());
+$('detectAgain').onclick=()=>task('Randen herkennen…',async()=>{const r=await detect(state.editor.source);if(r.quad&&r.confidence>=.62)setCrop(state.editor.source,r.quad,true);else message('Geen duidelijke paginaranden gevonden.')});
+$('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
 $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{const e=state.editor;e.points=editor.get();e.base=await crop(e.source,e.points);e.baseBlob=await canvasBlob(e.base,.96);e.final=null;show('filter');syncFilters();await preview()});
-$('editCrop').onclick=()=>{show('crop');editor.set(state.editor.source,state.editor.points)};
+$('editCrop').onclick=()=>{show('crop');setCrop(state.editor.source,state.editor.points,true)};
 $('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.final=null;syncFilters();await preview()})});
 $('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;await preview()});
 $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
@@ -113,16 +119,38 @@ $('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('def
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();state.installEvent=e;$('installButton').hidden=false;$('installHint').hidden=true});
-$('installButton').onclick=async()=>{if(!state.installEvent)return;await state.installEvent.prompt();state.installEvent=null;$('installButton').hidden=true};
-window.addEventListener('appinstalled',()=>{$('installButton').hidden=true;state.installEvent=null});
+const displayModes=['fullscreen','standalone','minimal-ui'].map(mode=>matchMedia('(display-mode: '+mode+')'));
+let installConfirmed=false;
+function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
+function syncInstall(){const installed=installedMode();$('installHome').hidden=installed;$('installButton').hidden=installed}
+function installHelp(){
+  if($('settingsDialog').open)$('settingsDialog').close();
+  if(!$('installDialog').open)$('installDialog').showModal();
+}
+async function requestInstall(){
+  if(installedMode())return;
+  if($('settingsDialog').open)$('settingsDialog').close();
+  const event=state.installEvent;
+  if(!event){installHelp();return}
+  state.installEvent=null;
+  try{
+    await event.prompt();
+    // The appinstalled event, not acceptance of the prompt alone, confirms installation.
+    await event.userChoice;syncInstall();
+  }catch{installHelp()}
+}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();state.installEvent=e;syncInstall()});
+$('installHome').onclick=requestInstall;$('installButton').onclick=requestInstall;
+$('closeInstall').onclick=$('dismissInstall').onclick=()=>$('installDialog').close();
+window.addEventListener('appinstalled',()=>{installConfirmed=true;state.installEvent=null;syncInstall();if($('installDialog').open)$('installDialog').close()});
+for(const mode of displayModes)mode.addEventListener?.('change',syncInstall);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
   try{const draft=await readDraft();if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&p.base instanceof Blob)}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
   renderHome();$('scanButton').disabled=false;$('importButton').disabled=false;
-  if(!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone){$('installHint').hidden=false;$('installHint').textContent='Installeer op je startscherm via het menu van je browser (Safari: Deel → Zet op beginscherm).'}
+  syncInstall();
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }
 init();

@@ -21,7 +21,7 @@ function toQuad(hull){
 }
 function otsu(hist,n){let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let back=0,bs=0,best=-1,t=128;for(let i=0;i<256;i++){back+=hist[i];if(!back)continue;const front=n-back;if(!front)break;bs+=i*hist[i];const d=bs/back-(sum-bs)/front,score=back*front*d*d;if(score>best){best=score;t=i}}return t}
 function percentile(hist,n,q){let s=0;for(let i=0;i<256;i++){s+=hist[i];if(s>=n*q)return i}return 255}
-function components(mask,w,h,visit){
+function components(mask,w,h,visit,minFraction=.035){
   // Connected foreground; retain at most two points per row for convex hull.
   const seen=new Uint8Array(mask.length),queue=new Int32Array(mask.length);
   for(let start=0;start<mask.length;start++){
@@ -35,32 +35,44 @@ function components(mask,w,h,visit){
       if(x>0)push(k-1);if(x<w-1)push(k+1);if(y>0)push(k-w);if(y<h-1)push(k+w);
       function push(j){if(mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}}
     }
-    if(tail<w*h*.035||ymax-ymin<h*.12)continue;
+    if(tail<w*h*minFraction||ymax-ymin<h*.12)continue;
     const points=[];for(let y=ymin;y<=ymax;y++)if(maxX[y]>=0){points.push({x:minX[y]/(w-1),y:y/(h-1)});if(maxX[y]!==minX[y])points.push({x:maxX[y]/(w-1),y:y/(h-1)})}
     visit(points,tail)
   }
 }
 function grayAndGradient(data,w,h){
   const n=w*h,g=new Uint8Array(n),hist=new Uint32Array(256),grad=new Float32Array(n);let sharp=0,interior=0;
-  for(let i=0,j=0;i<n;i++,j+=4){g[i]=Math.round(data[j]*.299+data[j+1]*.587+data[j+2]*.114);hist[g[i]]++}
+  for(let i=0,j=0;i<n;i++,j+=4){const r=data[j],green=data[j+1],b=data[j+2];
+    // Ordinary invoice paper is usually neutral; a pale wooden table can
+    // have nearly identical luminance but a different colour.
+    const chroma=Math.max(r,green,b)-Math.min(r,green,b);
+    g[i]=clamp(Math.round(r*.299+green*.587+b*.114-.48*chroma));hist[g[i]]++}
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const k=y*w+x;const dx=g[k+1]-g[k-1],dy=g[k+w]-g[k-w];grad[k]=Math.hypot(dx,dy);if(x>w*.12&&x<w*.88&&y>h*.12&&y<h*.88){const lap=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];sharp+=lap*lap;interior++}}
   return {g,hist,grad,sharpness:sharp/Math.max(1,interior)}
 }
-function edgeStrength(q,grad,w,h){let count=0,total=0;
-  for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j<=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx<w-1&&yy>0&&yy<h-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++}}
-  return {strength:total/92,coverage:count/92}
+function edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;
+  for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j<=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx<w-1&&yy>0&&yy<h-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++;weakTotal+=Math.min(1,m/9);if(m>=5)weakCount++}}
+  return {strength:total/92,coverage:count/92,weakStrength:weakTotal/92,weakCoverage:weakCount/92}
 }
 // A page edge usually separates lighter paper on the inside from its
 // surroundings. An interior phone shadow has the reverse polarity. Measure
 // across each side in pixel coordinates instead of rewarding any dark outline.
 function paperEvidence(q,g,w,h){
-  let positive=0,negative=0,strongSides=0,total=0;
-  const sample=(x,y)=>g[Math.round(y)*w+Math.round(x)];
+  let positive=0,negative=0,strongSides=0,total=0,weakPositive=0,weakNegative=0,weakSides=0;
+  // Average small neighbourhoods to suppress sensor noise and fine wood grain.
+  const sample=(x,y)=>{
+    x=Math.round(x);y=Math.round(y);let value=0,count=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;
+      value+=g[yy*w+xx];count++;
+    }
+    return value/count;
+  };
   for(let i=0;i<4;i++){
     const a={x:q[i].x*(w-1),y:q[i].y*(h-1)},b={x:q[(i+1)%4].x*(w-1),y:q[(i+1)%4].y*(h-1)};
     const length=dist(a,b),nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length;
     if(length<8)continue;
-    let sidePositive=0,sideCount=0;
+    let sidePositive=0,sideCount=0,sideWeak=0;
     for(let j=2;j<=18;j++){
       const t=j/20,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
       let inner=0,outer=0,k=0;
@@ -74,10 +86,12 @@ function paperEvidence(q,g,w,h){
       const delta=(inner-outer)/k;
       if(delta>=10){positive++;sidePositive++}
       else if(delta<=-10)negative++;
+      if(delta>=3.8){weakPositive++;sideWeak++}else if(delta<=-3.8)weakNegative++;
     }
     if(sideCount>=9&&sidePositive/sideCount>=.35)strongSides++;
+    if(sideCount>=9&&sideWeak/sideCount>=.54)weakSides++;
   }
-  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total};
+  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides};
 }
 export function detectDocument({data,width:w,height:h}){
   if(w<30||h<30)return {quad:null,confidence:0,sharpness:0};
@@ -87,28 +101,50 @@ export function detectDocument({data,width:w,height:h}){
     const a=area(quad),ha=area(hull);if(a>.94||a/ha<.76)return;
     const touches=quad.filter(p=>p.x<.012||p.x>.988||p.y<.012||p.y>.988).length;
     if(touches>=2)return;
-    const {strength,coverage}=edgeStrength(quad,grad,w,h);
-    if(coverage<.45||strength<.37)return;
+    const {strength,coverage,weakStrength,weakCoverage}=edgeStrength(quad,grad,w,h);
+    if(weakCoverage<.58)return;
     const fill=count/(n*Math.max(ha,.001));if(!edge&&fill<.42)return;
     const evidence=paperEvidence(quad,g,w,h);
     // Favour a complete, light sheet; reject the dark phone silhouette and
     // ambiguous closed outlines. Some unsupported samples are allowed for a
     // shadow crossing an actual page edge.
-    if(evidence.total<45||evidence.strongSides<3||evidence.positive<.50||evidence.negative>.27)return;
+    if(evidence.total<45)return;
+    const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative<=.27;
+    // At low contrast, require consistent light-paper polarity along all
+    // four edges, not merely a faint rectangle or a patch of wood grain.
+    const weak=weakCoverage>=.69&&weakStrength>=.46&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative<=.10&&!touches&&a>=.10;
+    if(!strong&&!weak)return;
     const angles=quad.map((p,i)=>{const a=quad[(i+3)%4],b=quad[(i+1)%4];return Math.abs(((a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y))/(dist(a,p)*dist(b,p)))});
-    const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore<.32)return;
-    const score=.23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0);
+    const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore<.32||(!strong&&angleScore<.45))return;
+    const score=strong?
+      .23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0):
+      .12*weakStrength+.12*weakCoverage+.30*Math.min(1,a/.72)+.12*(a/ha)+.10*angleScore+.24*evidence.weakPositive-.15*evidence.weakNegative-.055-(edge?.035:0);
     if(score>bestScore){bestScore=score;best=quad}
   };
   // Look for light paper at several brightness levels. Lower thresholds keep
   // shadowed portions of a page connected when the background is darker;
   // high percentile thresholds help with pale backgrounds and uneven light.
   const t=otsu(hist,n),p55=percentile(hist,n,.55),p80=percentile(hist,n,.8),mask=new Uint8Array(n);
-  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28].map(v=>Math.round(clamp(v))))];
-  for(const threshold of ts){if(threshold<12||threshold>247)continue;for(let i=0;i<n;i++)mask[i]=g[i]>threshold;components(mask,w,h,(p,c)=>consider(p,c))}
+  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-2,p80-5,p80-7,p55-3].map(v=>Math.round(clamp(v))))];
+  for(const threshold of ts){if(threshold<12||threshold>254)continue;for(let i=0;i<n;i++)mask[i]=g[i]>threshold;components(mask,w,h,(p,c)=>consider(p,c))}
   if(!best||bestScore<.78){
     mask.fill(0);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(grad[i]>39){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}}
-    components(mask,w,h,(p,c)=>consider(p,c,true))
+    components(mask,w,h,(p,c)=>consider(p,c,true),.012)
+  }
+  // Faint contours can survive a gradual lighting change even when no
+  // global intensity threshold separates all of the sheet from the table.
+  if(!best||bestScore<.72){
+    const smooth=new Float32Array(n);
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+      const i=y*w+x;
+      smooth[i]=(g[i-w-1]+g[i-w]+g[i-w+1]+g[i-1]+g[i]+g[i+1]+g[i+w-1]+g[i+w]+g[i+w+1])/9;
+    }
+    mask.fill(0);
+    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+      const i=y*w+x,dx=smooth[i+1]-smooth[i-1],dy=smooth[i+w]-smooth[i-w];
+      if(Math.hypot(dx,dy)>=3.8){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}
+    }
+    components(mask,w,h,(p,c)=>consider(p,c,true),.012);
   }
   return {quad:best,confidence:best?bestScore:0,sharpness}
 }

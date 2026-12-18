@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176ac4">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Sumpel Scanner">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
-  <title>Sumpel Scan</title>
+  <title>Sumpel Scanner</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="icons/icon-192.png">
@@ -18,12 +20,13 @@
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
     <div class="brand-mark" id="brandMark"><svg><use href="#i-scan"/></svg></div>
-    <h1 id="screenTitle">Sumpel Scan</h1>
+    <h1 id="screenTitle">Sumpel Scanner</h1>
     <button class="icon-button" id="menuButton" aria-label="Instellingen" title="Instellingen"><svg><use href="#i-settings"/></svg></button>
   </header>
   <main>
     <section id="homeScreen" class="screen">
       <div class="content home-content">
+        <button id="installHome" class="button secondary install-home full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
         <div class="doc-heading"><label for="documentName">Naam van het document</label><input id="documentName" maxlength="120" autocomplete="off" placeholder="Nieuw document"></div>
         <div class="section-heading"><h2>Pagina's</h2><span id="pageCount" class="count">0 pagina's</span></div>
         <div id="emptyState" class="empty-state">
@@ -54,7 +57,7 @@
     <section id="cropScreen" class="screen editor-screen" hidden>
       <div class="editor-instructions"><p>Sleep de hoeken naar de randen van je document.</p></div>
       <div id="cropStage" class="crop-stage"><canvas id="cropCanvas" aria-label="Pas de vier uitsnijhoeken aan"></canvas></div>
-      <div class="editor-tools"><button id="detectAgain" class="button secondary"><svg><use href="#i-scan"/></svg>Herken randen</button><button id="fullImage" class="button secondary"><svg><use href="#i-expand"/></svg>Hele foto</button></div>
+      <div class="editor-tools crop-tools"><button id="detectAgain" class="button secondary">Herken randen</button><button id="fullImage" class="button secondary">Alles selecteren</button><button id="cropZoom" class="button secondary" aria-label="Zoom uit naar de hele foto">Zoom uit</button></div>
       <div class="bottom-bar two-actions"><button id="cancelCrop" class="button secondary">Annuleren</button><button id="confirmCrop" class="button primary"><svg><use href="#i-check"/></svg>Volgende</button></div>
     </section>
     <section id="filterScreen" class="screen editor-screen" hidden>
@@ -84,8 +87,13 @@
   <dialog id="settingsDialog"><div class="dialog-header"><h2>Instellingen</h2><button class="icon-button dark" id="closeSettings" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body">
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
-    <button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>Installeren op startscherm</button><p id="installHint" class="small-text" hidden></p>
-    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scan 0.1.1 · Alle beeldverwerking gebeurt lokaal.</p>
+    <button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
+    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.2 · Alle beeldverwerking gebeurt lokaal.</p>
+  </div></dialog>
+  <dialog id="installDialog"><div class="dialog-header"><h2>App installeren</h2><button id="closeInstall" class="icon-button dark" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body">
+    <p><strong>Android (Chrome)</strong><br>Open het menu ⋮ en kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</p>
+    <p><strong>iPhone (Safari)</strong><br>Tik op Delen en kies <strong>Zet op beginscherm</strong>. Open Sumpel Scanner daarna via het nieuwe app-icoon.</p>
+    <button id="dismissInstall" class="button primary full">Begrepen</button>
   </div></dialog>
   <dialog id="confirmDialog"><div class="dialog-header"><h2 id="confirmTitle">Bevestigen</h2></div><div class="dialog-body"><p id="confirmMessage"></p><div class="two-actions"><button id="confirmNo" class="button secondary">Annuleren</button><button id="confirmYes" class="button danger solid">Verwijderen</button></div></div></dialog>
   <div id="toast" class="toast" role="status" hidden></div>

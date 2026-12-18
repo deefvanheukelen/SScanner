@@ -1,4 +1,4 @@
-# Sumpel Scan — versie 0.1.1
+# Sumpel Scanner — versie 0.1.2
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -15,7 +15,12 @@ eigen pictogram, niet het officiële Sumpel-logo.
    hebt geüpload. Zorg dat HTTPS actief is.
 4. Gebruik bij voorkeur Chrome op Android of Safari op iOS. Sta cameratoegang toe
    wanneer de browser erom vraagt.
-5. Voeg desgewenst de web-app toe aan je startscherm via het browsermenu.
+5. Tik op **App installeren** op het startscherm. Als Chrome een installatievenster
+   aanbiedt, bevestig je dit. Zo niet, volg de instructies voor het browsermenu.
+   Open de app daarna via het app-icoon. Het manifest vraagt om fullscreen;
+   als de browser dat niet ondersteunt volgt de standalone-weergave. Android en
+   iOS kunnen zelf systeemnavigatie of een statusbalk blijven tonen. Exporteer
+   belangrijke scans voordat je een bestaande installatie verwijdert.
 
 Er is geen PHP, database op de server, API-sleutel, CDN, Node.js-runtime of
 build-stap nodig. Alle benodigde JavaScript en CSS worden meegeleverd.
@@ -34,8 +39,11 @@ cameratoegang: gebruik HTTPS via hosting.
    alle vier de hoeken in beeld. Kijk of een groene contour verschijnt.
 2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
    scherp herkend document wordt vanzelf opgenomen.
-3. Controleer de hoeken. Sleep ze indien nodig; tijdens het slepen verschijnt een
-   vergroot detail. **Hele foto** selecteert het volledige beeld.
+3. Controleer de hoeken. Het uitsnijkader vergroot het gevonden document, maar
+   de oorspronkelijke foto blijft intact. Sleep de hoeken indien nodig; tijdens
+   het slepen verschijnt een vergroot detail. **Zoom uit** toont de hele bronfoto
+   en **Zoom in** vergroot opnieuw de gekozen vierhoek. **Alles selecteren**
+   kiest de volledige foto als uitsnijding.
 4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
    pagina. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
 5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
@@ -108,13 +116,25 @@ moeten blijven).
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: elf Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
-  en bestandsnaam, inclusief schaduwscenario’s. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
+- Getest: twintig Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+  en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.2
+
+- Installeerbare fullscreen-PWA met installatieknop op het startscherm en in
+  Instellingen; fallback naar instructies waar een installatieprompt ontbreekt.
+- Uitsnijkader vult de schermruimte tussen header en bedieningsknoppen en zoomt
+  op de gevonden pagina. Uitzoomen behoudt de oorspronkelijke uitsnijhoeken.
+- Gevoeligere randdetectie voor licht papier op een lichte tafel: zwakke
+  randen, kleurverschillen en geleidelijke lichtvariaties; afwijzing van
+  donkere schaduwen blijft behouden.
+- Nieuwe service-worker-cacheversie. Mobiele installatie, camera en visuele
+  indeling moeten nog op een daadwerkelijk toestel worden getest.
 
 ## Wijzigingen 0.1.1
 
