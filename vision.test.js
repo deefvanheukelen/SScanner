@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography} from '../js/v015/vision.js';
-import {buildPdf,safeName} from '../js/v015/pdf.js';
+import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography} from '../js/vision.js';
+import {buildPdf,safeName} from '../js/pdf.js';
 function sample(w=220,h=280){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const left=40-y*.055,right=190-y*.025,top=30+x*.13,bottom=236+x*.09;const paper=x>left&&x<right&&y>top&&y<bottom;const shade=paper?(x>60&&x<150&&y%16<2?45:213+x*.15):50;const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=shade;data[i+3]=255}return {data,width:w,height:h}}
 test('Recognizes an inclined high-contrast document',()=>{const r=detectDocument(sample());assert.ok(r.quad,'document detected');assert.ok(validQuad(r.quad));assert.ok(r.confidence>.56);assert.ok(r.quad[0].x>.1&&r.quad[0].x<.25);assert.ok(r.quad[0].y>.10&&r.quad[0].y<.22);assert.ok(r.quad[2].x>.75&&r.quad[2].y>.80)});
 test('Blank uniform image does not invent page boundaries',()=>{const data=new Uint8ClampedArray(128*128*4).fill(180);assert.equal(detectDocument({data,width:128,height:128}).quad,null)});

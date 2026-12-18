@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cropViewport} from '../js/v015/crop-editor.js';
-import {fullQuad} from '../js/v015/vision.js';
+import {cropViewport} from '../js/crop-editor.js';
+import {fullQuad} from '../js/vision.js';
 const q=[{x:.35,y:.12},{x:.65,y:.14},{x:.67,y:.84},{x:.33,y:.86}];
 function shown(r,p){return {x:r.x+p.x*r.w,y:r.y+p.y*r.h}}
 test('Focus enlarges a portrait document in a landscape camera image without losing corners',()=>{
@@ -32,7 +32,7 @@ test('Larger user zoom permits panning to both original image boundaries',()=>{
   assert.ok(Math.abs(right.x+right.w-(w-right.pad))<1e-8);
 });
 test('Phone magnifier is large and stays in the work area',async()=>{
-  const {magnifierGeometry}=await import('../js/v015/crop-editor.js');
+  const {magnifierGeometry}=await import('../js/crop-editor.js');
   const g=magnifierGeometry(390,700,{x:40,y:40});
   assert.ok(g.radius>=140&&g.zoom===8);
   assert.ok(g.x-g.radius>=0&&g.x+g.radius<=390&&g.y-g.radius>=0&&g.y+g.radius<=700);
@@ -60,7 +60,7 @@ function mockElements(){
   return {stage,raster,overlay,image,touch,children,paint};
 }
 test('Both previews render the source immediately, switch to a native image, and pinch using real touch event handlers',async()=>{
-  const {CropEditor,ImageViewer}=await import('../js/v015/crop-editor.js');
+  const {CropEditor,ImageViewer}=await import('../js/crop-editor.js');
   const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame,devicePixelRatio:globalThis.devicePixelRatio};
   globalThis.ResizeObserver=class{observe(){}};
   globalThis.requestAnimationFrame=()=>1;
@@ -92,7 +92,7 @@ test('Both previews render the source immediately, switch to a native image, and
   }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
 });
 test('Native image decoding failure keeps the actual cropped raster visible',async()=>{
-  const {ImageViewer}=await import('../js/v015/crop-editor.js');
+  const {ImageViewer}=await import('../js/crop-editor.js');
   const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
   globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
   try{

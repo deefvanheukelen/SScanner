@@ -7,8 +7,7 @@ import {exportPdf,safeName,downloadBlob} from './pdf.js';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto'},editor:null,pdf:null,installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.5';
-$('appVersion').textContent='v'+APP_VERSION;
+const APP_VERSION='0.1.6';
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'));
 const viewer=new ImageViewer($('filterStage'),$('filterPreview'));
 function setCrop(image,points,focused=true){editor.set(image,points,focused)}
@@ -181,9 +180,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.scre
 window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
-  try{const draft=await readDraft();if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&p.base instanceof Blob)}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
+  try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&p.base instanceof Blob)}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
   renderHome();$('scanButton').disabled=false;$('importButton').disabled=false;
-  syncInstall();
+  syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }
-init();
+init().catch(error=>{console.error(error);window.sumpelStartupFailure?.()});

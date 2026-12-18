@@ -40,7 +40,7 @@ export class CameraScanner {
     if(this.active&&token===this.token)this.timer=setTimeout(()=>this.loop(token),120)
   }
   paint(){
-    const c=this.overlay,r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
+    const c=this.overlay,r=c.getBoundingClientRect(),dpr=Math.min(globalThis.devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
     if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;const ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);
     const vw=this.video.videoWidth,vh=this.video.videoHeight;if(!this.quad||!vw||!vh)return;
     const scale=Math.min(w/vw,h/vh),dw=vw*scale,dh=vh*scale,ox=(w-dw)/2,oy=(h-dh)/2;
