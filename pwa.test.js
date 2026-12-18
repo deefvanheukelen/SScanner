@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const read=name=>readFile(new URL(name,root),'utf8');
-test('PWA manifest uses standalone with system navigation, scoped to the GitHub project and caches the application shell',async()=>{
+test('PWA manifest requests minimal-ui rather than immersive fullscreen, scoped to the GitHub project and caches the application shell',async()=>{
   const manifest=JSON.parse(await read('manifest.webmanifest'));
   const html=await read('index.html'),sw=await read('sw.js'),app=await read('js/app.js');
   const pkg=JSON.parse(await read('package.json'));
-  assert.equal(manifest.display,'standalone');
+  assert.equal(manifest.display,'minimal-ui');
   assert.ok(!manifest.display_override.includes('fullscreen'));
   assert.match(html,/viewport-fit=auto/);
-  assert.ok(manifest.display_override.includes('standalone'));
+  assert.ok(manifest.display_override.includes('minimal-ui'));
   assert.equal(manifest.id,'./');assert.equal(manifest.start_url,'./index.html');assert.equal(manifest.scope,'./');
   for(const size of [192,512]){
     const icon=manifest.icons.find(icon=>icon.sizes===size+'x'+size);
@@ -19,6 +19,14 @@ test('PWA manifest uses standalone with system navigation, scoped to the GitHub 
     assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
     assert.ok(sw.includes(icon.src));
   }
+  assert.ok(sw.includes('icons/icoon.svg'));
+  assert.match(html,/<div class="brand-mark" id="brandMark"><img src="icons\/icoon.svg"/);
+  assert.match(html,/<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"\/><\/symbol>/);
+  assert.ok(!html.includes('id="renameDialog"'));
+  assert.ok(!html.includes('Alle beeldverwerking gebeurt lokaal.'));
+  assert.ok(html.includes('class="small-text app-settings-version">Sumpel Scanner v'+pkg.version));
+  assert.ok(html.includes('.app-settings-version{text-align:center}'));
+  assert.ok(!app.includes('requestFullscreen'));
   assert.ok(sw.includes('sumpel-scan-v'+pkg.version));
   assert.ok(html.includes('href="manifest.webmanifest?v='+pkg.version+'"'));
   assert.ok(html.includes('id="sumpel-runtime"'));

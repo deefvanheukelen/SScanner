@@ -1,9 +1,8 @@
-# Sumpel Scanner — versie 0.1.13
+# Sumpel Scanner — versie 0.1.14
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
-duidelijke schermen en eenvoudige bediening. Het scanpictogram is een voorlopig
-eigen pictogram, niet het officiële Sumpel-logo.
+duidelijke schermen en eenvoudige bediening. Het app-pictogram en logo in de appbalk gebruiken het aangeleverde Sumpel Scanner-icoon.
 
 ## Installatie op jouw hosting
 
@@ -17,10 +16,11 @@ eigen pictogram, niet het officiële Sumpel-logo.
    wanneer de browser erom vraagt.
 5. Tik op **App installeren** op het startscherm. Als Chrome een installatievenster
    aanbiedt, bevestig je dit. Zo niet, volg de instructies voor het browsermenu.
-   Open de app daarna via het app-icoon. Het manifest vraagt om standalone-
-   weergave: geen adresbalk, maar de systeemnavigatie blijft bereikbaar.
-   Sluit en heropen een oudere installatie om de manifest-update te ontvangen.
-   Exporteer belangrijke scans voordat je een bestaande installatie verwijdert.
+   Open de app daarna via het app-icoon. Het manifest vraagt om minimal-ui in plaats van fullscreen, zodat de browser
+   en Android hun navigatie kunnen tonen. Sluit en heropen een oudere installatie
+   om de gewijzigde manifestgegevens te ontvangen. Als de oude weergave of het
+   oude pictogram behouden blijft, kan opnieuw installeren nodig zijn. Exporteer
+   belangrijke scans vooraf; wis geen browsergegevens.
 
 Er is geen PHP, database op de server, API-sleutel, CDN, Node.js-runtime of
 build-stap nodig. Alle benodigde JavaScript en CSS worden meegeleverd.
@@ -67,7 +67,7 @@ cameratoegang: gebruik HTTPS via hosting.
    links of rechts door de opgeslagen pagina's; zoom je in, dan verschuift
    een sleepbeweging alleen de foto. De paginateller toont de positie.
    Sla onbewaarde bewerkingen eerst op of annuleer ze. Gebruik de pijlen
-   in het overzicht voor de volgorde en tik op de naam om die te wijzigen.
+   in het overzicht voor de volgorde. Paginatitels zijn vaste labels.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
    **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
    en het voorgeselecteerde formaat. Bij één formaat, zoals A4, selecteert de
@@ -160,6 +160,16 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.14
+
+- Het aangeleverde icoon wordt zowel als installeerbaar app-pictogram als in de app gebruikt.
+- Minimal-ui in het manifest; geen geforceerde fullscreen-modus. De systeemnavigatie
+  wordt uiteindelijk bepaald door Android en de browser.
+- Eenvoudig hamburgermenu met drie horizontale lijnen.
+- De appnaam en versie staan gecentreerd onderaan Instellingen.
+- Paginatitels zijn niet meer bewerkbaar; opgeslagen namen blijven behouden.
+  De foto en het gewone potlood openen nog steeds de pagina-editor.
 
 ## Wijzigingen 0.1.13
 

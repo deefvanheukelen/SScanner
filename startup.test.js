@@ -60,7 +60,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.13');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.14');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -84,22 +84,26 @@ test('Startup errors are shown with a reload action instead of an indefinite loa
   assert.equal(typeof nodes.get('startupRetry').onclick,'function');
 });
 
-test('Page overview renames a page and launches single-page and combined PDF export correctly',async()=>{
+test('Page overview uses fixed titles and keeps image editing and PDF export available',async()=>{
   const blob=new Blob(['test'],{type:'image/jpeg'});
   const page={id:'a',image:blob,source:blob,base:blob,filter:'auto',format:'a4',turns:0};
-  const {context,nodes}=browser({name:'Facturen',pages:[page,{...page,id:'b'}]});
+  const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.13');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.14');
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
   const cards=nodes.get('pageList').children;
-  const firstName=cards[0].children[1].children[0].children[0];
-  firstName.listeners.click();
-  assert.equal(nodes.get('renameDialog').open,true);
-  nodes.get('pageNameInput').value='Factuur december';
-  nodes.get('renameForm').listeners.submit({preventDefault(){}});
-  assert.equal(nodes.get('pageList').children[0].children[1].children[0].children[0].textContent,'Factuur december');
+  const firstName=cards[0].children[1].children[0];
+  const secondName=cards[1].children[1].children[0];
+  assert.equal(firstName.textContent,'Factuur december','existing custom title is preserved');
+  assert.equal(secondName.textContent,'Pagina 2');
+  assert.equal(firstName.listeners.click,undefined);
+  assert.equal(secondName.listeners.click,undefined);
+  assert.equal(firstName.children.length,0);
+  assert.equal(secondName.children.length,0);
+  assert.equal(nodes.has('renameDialog'),false);
+  assert.equal(typeof cards[0].children[0].listeners.click,'function');
   const buttons=nodes.get('pageList').children[0].children[1].children[2].children;
   assert.equal(buttons.length,5);
   buttons[4].listeners.click();
