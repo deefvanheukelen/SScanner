@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.7">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.9">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="icons/icon-192.png">
   <!-- SUMPel-CSS-START -->
@@ -79,6 +79,10 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .page-buttons .pdf-action{background:#eff5d9;color:#527a16}
 @media(max-width:350px){.page-card{gap:7px;padding:8px}.page-buttons{gap:3px}.page-buttons button{height:38px}.page-buttons button svg{width:18px;height:18px}.home-actions .large{font-size:16px}.page-thumb{height:98px}}
 
+/* Only visible while pinching (or briefly after). The label never intercepts touches. */
+.zoom-value{position:absolute;z-index:3;top:10px;left:50%;transform:translateX(-50%);pointer-events:none;user-select:none;background:#132434e8;color:#fff;border-radius:20px;padding:5px 13px;font-size:15px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0002}
+#cropStatus:not([hidden])+.zoom-value{top:46px}
+
 </style>
   <!-- SUMPel-CSS-END -->
   <style>
@@ -109,7 +113,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
     <div class="brand-mark" id="brandMark"><svg><use href="#i-scan"/></svg></div>
-    <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie 0.1.7 laden…</span></div>
+    <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie 0.1.9 laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-settings"/></svg></button>
   </header>
   <main>
@@ -144,12 +148,12 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       </div>
     </section>
     <section id="cropScreen" class="screen editor-screen" hidden>
-      <div id="cropStage" class="crop-stage"><img id="cropRaster" class="bitmap-layer" alt="" hidden><canvas id="cropCanvas" aria-label="Versleep een hoek of zoom met twee vingers"></canvas><div id="cropStatus" class="crop-status" role="status" hidden></div></div>
+      <div id="cropStage" class="crop-stage"><img id="cropRaster" class="bitmap-layer" alt="" hidden><canvas id="cropCanvas" aria-label="Versleep een hoek of zoom met twee vingers"></canvas><div id="cropStatus" class="crop-status" role="status" hidden></div><div id="cropZoomValue" class="zoom-value" aria-hidden="true" hidden>100%</div></div>
       <div class="editor-tools crop-tools"><button id="detectAgain" class="button secondary">Randen</button><button id="fullImage" class="button secondary">Alles</button><select id="cropPaper" class="paper-select" aria-label="Paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4" selected>A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original">Geen formaat</option></select></div>
       <div class="bottom-bar two-actions"><button id="cancelCrop" class="button secondary">Annuleren</button><button id="confirmCrop" class="button primary"><svg><use href="#i-check"/></svg>Volgende</button></div>
     </section>
     <section id="filterScreen" class="screen editor-screen" hidden>
-      <div id="filterStage" class="preview-stage"><img id="filterPreview" class="bitmap-layer" alt="Voorbeeld van de gescande pagina" hidden></div>
+      <div id="filterStage" class="preview-stage"><img id="filterPreview" class="bitmap-layer" alt="Voorbeeld van de gescande pagina" hidden><div id="filterZoomValue" class="zoom-value" aria-hidden="true" hidden>100%</div></div>
       <div class="filter-tools" id="filterChoices" role="group" aria-label="Beeldfilter">
         <button data-filter="auto" aria-pressed="true"><span class="filter-symbol auto-symbol">A</span><span>Auto</span></button>
         <button data-filter="color" aria-pressed="false"><span class="filter-symbol color-symbol">A</span><span>Origineel</span></button>
@@ -163,9 +167,9 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       <div class="content export-content"><h2>PDF exporteren</h2><div class="export-summary"><div class="empty-icon"><svg><use href="#i-pdf"/></svg></div><div><strong id="exportName"></strong><p id="exportPageCount"></p></div></div>
         <label for="pdfName">Bestandsnaam</label><div class="file-name"><input id="pdfName" maxlength="120" autocomplete="off"><span>.pdf</span></div>
         <h3>Beeldkwaliteit</h3>
-        <div class="choice-list"><label><input type="radio" name="quality" value="high"><span><strong>Hoog</strong><small>Voor kleine letters en technische documenten</small></span></label><label><input type="radio" name="quality" value="normal" checked><span><strong>Normaal</strong><small>Goede balans tussen kwaliteit en grootte</small></span></label><label><input type="radio" name="quality" value="small"><span><strong>Compact</strong><small>Kleiner bestand om snel te delen</small></span></label></div>
+        <div class="choice-list"><label><input type="radio" name="quality" value="high"><span><strong>Hoog</strong><small>Tot 300 dpi op A4 · rechtstreeks uit de bronfoto</small></span></label><label><input type="radio" name="quality" value="normal" checked><span><strong>Normaal</strong><small>Tot 150 dpi op A4 · goede balans</small></span></label><label><input type="radio" name="quality" value="small"><span><strong>Compact</strong><small>Tot 100 dpi op A4 · kleiner bestand</small></span></label></div>
         <label for="exportPaper">Paginaformaat PDF</label><select id="exportPaper"><option value="scan" selected>Zoals gescand</option><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original">Geen formaat</option></select>
-        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><button id="downloadAgain" class="button secondary">Opnieuw downloaden</button></div>
+        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><span id="pdfResolution"></span><small id="pdfQualityNote" hidden></small><button id="downloadAgain" class="button secondary">Opnieuw downloaden</button></div>
       </div>
       <div class="bottom-bar two-actions"><button id="sharePdf" class="button secondary"><svg><use href="#i-share"/></svg>Delen</button><button id="downloadPdf" class="button primary"><svg><use href="#i-download"/></svg>Download</button></div>
     </section>
@@ -179,7 +183,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaard paginaformaat</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4" selected>A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original">Geen formaat</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.7 · Alle beeldverwerking gebeurt lokaal.</p>
+    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.9 · Alle beeldverwerking gebeurt lokaal.</p>
   </div></dialog>
   <dialog id="installDialog"><div class="dialog-header"><h2>App installeren</h2><button id="closeInstall" class="icon-button dark" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body">
     <p><strong>Android (Chrome)</strong><br>Open het menu ⋮ en kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</p>
@@ -224,7 +228,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <script id="sumpel-runtime">
 'use strict';
 try{
-const __workerSource="'use strict';\n// Dependency-free document Computer Vision. Coordinates are normalized [0,1].\n// The same routines run in a Web Worker or (as fallback) on the main thread.\nconst clamp=(v,min=0,max=255)=>Math.max(min,Math.min(max,v));\nconst fullQuad=()=>[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];\nconst dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);\nconst cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);\nfunction area(p){return Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a.x*b.y-b.x*a.y},0))/2}\nfunction validQuad(p,min=.008){return Array.isArray(p)&&p.length===4&&p.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.x\u003c=1&&q.y>=0&&q.y\u003c=1)&&area(p)>min&&p.every((q,i)=>cross(q,p[(i+1)%4],p[(i+2)%4])>1e-5&&dist(q,p[(i+1)%4])>.025)}\nfunction convexHull(points){\n  points.sort((a,b)=>a.x-b.x||a.y-b.y); const lo=[],hi=[];\n  for(const p of points){while(lo.length>1&&cross(lo.at(-2),lo.at(-1),p)\u003c=0)lo.pop();lo.push(p)}\n  for(let i=points.length-1;i>=0;i--){const p=points[i];while(hi.length>1&&cross(hi.at(-2),hi.at(-1),p)\u003c=0)hi.pop();hi.push(p)}\n  lo.pop();hi.pop();return lo.concat(hi)\n}\nfunction toQuad(hull){\n  if(hull.length\u003c4)return null;const p=hull.slice();\n  while(p.length>4){let idx=0,best=Infinity;for(let i=0;i\u003cp.length;i++){const cost=Math.abs(cross(p[(i+p.length-1)%p.length],p[i],p[(i+1)%p.length]));if(cost\u003cbest){best=cost;idx=i}}p.splice(idx,1)}\n  // Sorted hull is clockwise in image coordinates. Choose visual top-left.\n  let start=0;for(let i=1;i\u003c4;i++)if(p[i].x+p[i].y\u003cp[start].x+p[start].y)start=i;\n  return p.slice(start).concat(p.slice(0,start))\n}\nfunction otsu(hist,n){let sum=0;for(let i=0;i\u003c256;i++)sum+=i*hist[i];let back=0,bs=0,best=-1,t=128;for(let i=0;i\u003c256;i++){back+=hist[i];if(!back)continue;const front=n-back;if(!front)break;bs+=i*hist[i];const d=bs/back-(sum-bs)/front,score=back*front*d*d;if(score>best){best=score;t=i}}return t}\nfunction percentile(hist,n,q){let s=0;for(let i=0;i\u003c256;i++){s+=hist[i];if(s>=n*q)return i}return 255}\nfunction components(mask,w,h,visit,minFraction=.035,workspace){\n  // Reuse flood-fill buffers and don't allocate arrays or closures for every\n  // pixel / tiny speck. Build row extrema only for sufficiently large regions.\n  const seen=workspace?.seen||new Uint8Array(mask.length),queue=workspace?.queue||new Int32Array(mask.length);\n  seen.fill(0);const minX=new Int16Array(h),maxX=new Int16Array(h),minimum=w*h*minFraction;\n  for(let start=0;start\u003cmask.length;start++){\n    if(!mask[start]||seen[start])continue;\n    let head=0,tail=1;queue[0]=start;seen[start]=1;\n    while(head\u003ctail){\n      const k=queue[head++],x=k%w;\n      let j=k-1;if(x>0&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k+1;if(x\u003cw-1&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k-w;if(k>=w&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k+w;if(j\u003cmask.length&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n    }\n    if(tail\u003cminimum||tail>w*h*.95)continue;\n    minX.fill(w);maxX.fill(-1);let ymin=h,ymax=0;\n    for(let i=0;i\u003ctail;i++){\n      const k=queue[i],x=k%w,y=(k/w)|0;\n      if(x\u003cminX[y])minX[y]=x;if(x>maxX[y])maxX[y]=x;if(y\u003cymin)ymin=y;if(y>ymax)ymax=y;\n    }\n    if(ymax-ymin\u003ch*.12)continue;\n    const points=[];\n    for(let y=ymin;y\u003c=ymax;y++)if(maxX[y]>=0){points.push({x:minX[y]/(w-1),y:y/(h-1)});if(maxX[y]!==minX[y])points.push({x:maxX[y]/(w-1),y:y/(h-1)})}\n    visit(points,tail);\n  }\n}\nfunction grayAndGradient(data,w,h){\n  const n=w*h,g=new Uint8Array(n),hist=new Uint32Array(256),grad=new Float32Array(n);let sharp=0,interior=0;\n  for(let i=0,j=0;i\u003cn;i++,j+=4){const r=data[j],green=data[j+1],b=data[j+2];\n    // Ordinary invoice paper is usually neutral; a pale wooden table can\n    // have nearly identical luminance but a different colour.\n    const chroma=Math.max(r,green,b)-Math.min(r,green,b);\n    g[i]=clamp(Math.round(r*.299+green*.587+b*.114-.48*chroma));hist[g[i]]++}\n  for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){const k=y*w+x;const dx=g[k+1]-g[k-1],dy=g[k+w]-g[k-w];grad[k]=Math.sqrt(dx*dx+dy*dy);if(x>w*.12&&x\u003cw*.88&&y>h*.12&&y\u003ch*.88){const lap=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];sharp+=lap*lap;interior++}}\n  return {g,hist,grad,sharpness:sharp/Math.max(1,interior)}\n}\nfunction edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;\n  for(let i=0;i\u003c4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j\u003c=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy\u003c=2;dy++)for(let dx=-2;dx\u003c=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx\u003cw-1&&yy>0&&yy\u003ch-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++;weakTotal+=Math.min(1,m/6);if(m>=2.7)weakCount++}}\n  return {strength:total/92,coverage:count/92,weakStrength:weakTotal/92,weakCoverage:weakCount/92}\n}\n// A page edge usually separates lighter paper on the inside from its\n// surroundings. An interior phone shadow has the reverse polarity. Measure\n// across each side in pixel coordinates instead of rewarding any dark outline.\nfunction mean3x3(g,w,h){\n  const mean=new Float32Array(g.length);\n  for(let y=0;y\u003ch;y++)for(let x=0;x\u003cw;x++){\n    const k=y*w+x;\n    if(x>0&&x\u003cw-1&&y>0&&y\u003ch-1){mean[k]=(g[k-w-1]+g[k-w]+g[k-w+1]+g[k-1]+g[k]+g[k+1]+g[k+w-1]+g[k+w]+g[k+w+1])/9;continue}\n    let sum=0,count=0;\n    for(let dy=-1;dy\u003c=1;dy++)for(let dx=-1;dx\u003c=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx\u003cw&&yy>=0&&yy\u003ch){sum+=g[yy*w+xx];count++}}\n    mean[k]=sum/count;\n  }\n  return mean;\n}\nfunction paperEvidence(q,mean,w,h){\n  let positive=0,negative=0,strongSides=0,total=0,weakPositive=0,weakNegative=0,weakSides=0,farPositive=0,farNegative=0,farTotal=0,farSides=0,stepSides=0,localSides=0;\n  // Reuse the precomputed neighborhood means across all edge candidates.\n  const sample=(x,y)=>mean[Math.round(y)*w+Math.round(x)];\n  for(let i=0;i\u003c4;i++){\n    const a={x:q[i].x*(w-1),y:q[i].y*(h-1)},b={x:q[(i+1)%4].x*(w-1),y:q[(i+1)%4].y*(h-1)};\n    const length=dist(a,b),nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length;\n    if(length\u003c8)continue;\n    let sidePositive=0,sideCount=0,sideWeak=0,sideFar=0,farCount=0,sideStep=0,sideLocal=0,localCount=0;\n    for(let j=2;j\u003c=18;j++){\n      const t=j/20,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;\n      let inner=0,outer=0,k=0;\n      for(const d of [4,6,8]){\n        const ix=x+nx*d,iy=y+ny*d,ox=x-nx*d,oy=y-ny*d;\n        if(ix\u003c0||ix>w-1||iy\u003c0||iy>h-1||ox\u003c0||ox>w-1||oy\u003c0||oy>h-1)continue;\n        inner+=sample(ix,iy);outer+=sample(ox,oy);k++;\n      }\n      if(!k)continue;\n      total++;sideCount++;\n      const delta=(inner-outer)/k;\n      if(delta>=10){positive++;sidePositive++}\n      else if(delta\u003c=-10)negative++;\n      if(delta>=2.2){weakPositive++;sideWeak++}else if(delta\u003c=-2.2)weakNegative++;\n      // A focused transition at the proposed boundary, not a gradual light\n      // ramp along a shadow or an arbitrary line through a printed table.\n      let local=-Infinity;\n      for(const off of [-2,0,2]){\n        const ix=x+nx*(off+2),iy=y+ny*(off+2),ox=x+nx*(off-2),oy=y+ny*(off-2);\n        if(ix\u003c1||ix>w-2||iy\u003c1||iy>h-2||ox\u003c1||ox>w-2||oy\u003c1||oy>h-2)continue;\n        local=Math.max(local,sample(ix,iy)-sample(ox,oy));\n      }\n      if(Number.isFinite(local)){localCount++;if(delta>=1.8&&local>=Math.max(1.0,delta*.44))sideLocal++}\n      // A printed rule has approximately the same paper on both sides.\n      // Compare bands farther away, not just the white/black ink boundary.\n      const far=Math.min(13,Math.max(7,length*.075)),ix=x+nx*far,iy=y+ny*far,ox=x-nx*far,oy=y-ny*far;\n      if(ix>=1&&ix\u003cw-1&&iy>=1&&iy\u003ch-1&&ox>=1&&ox\u003cw-1&&oy>=1&&oy\u003ch-1){\n        const d=sample(ix,iy)-sample(ox,oy);farCount++;farTotal++;\n        if(d>=2.0){farPositive++;sideFar++}else if(d\u003c=-2.0)farNegative++;\n        if(Math.abs(delta)>=2.0&&Math.abs(d)>=1.5&&delta*d>0)sideStep++;\n      }\n    }\n    if(sideCount>=9&&sidePositive/sideCount>=.35)strongSides++;\n    if(sideCount>=9&&sideWeak/sideCount>=.60)weakSides++;\n    if(farCount>=7&&sideFar/farCount>=.48)farSides++;\n    if(farCount>=7&&sideStep/farCount>=.46)stepSides++;\n    if(localCount>=7&&sideLocal/localCount>=.54)localSides++;\n  }\n  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides,farPositive:farPositive/Math.max(1,farTotal),farNegative:farNegative/Math.max(1,farTotal),farSides,stepSides,localSides};\n}\n// Recover straight outer edges even when shadows break a connected contour.\n// Vote for persistent intensity steps, not narrow printed rules. Work on\n// the same 320px analysis image; never allocate a full-resolution Hough map.\nfunction outerLineCandidates(smooth,w,h,visit,seed){\n  const n=w*h;\n  const slopes=[-.48,-.36,-.25,-.17,-.10,-.05,0,.05,.10,.17,.25,.36,.48];\n  const find=(vertical,sign)=>{\n    const across=vertical?w:h,along=vertical?h:w,center=(along-1)/2,candidates=[];\n    const values=new Float32Array(n),stride=vertical?1:w;\n    for(let a=3;a\u003calong-3;a++)for(let b=3;b\u003cacross-3;b++){\n      const k=vertical?a*w+b:b*w+a,d=Math.min(6,b-1,across-b-2);\n      const near=(smooth[k+2*stride]-smooth[k-2*stride])*sign;\n      const far=(smooth[k+d*stride]-smooth[k-d*stride])*sign;\n      // The step has to persist beyond a thin printed line.\n      if(near>=1.4&&far>=1.3)values[k]=Math.min(14,Math.sqrt(near*far));\n    }\n    const bins=new Float32Array(across+2);\n    for(const slope of slopes){\n      bins.fill(0);\n      for(let a=3;a\u003calong-3;a+=2){const shift=slope*(a-center);\n        for(let b=3;b\u003cacross-3;b++){const k=vertical?a*w+b:b*w+a,v=values[k];if(!v)continue;\n          const bin=Math.round(b-shift);if(bin>=1&&bin\u003cacross)bins[bin]+=v;\n        }\n      }\n      for(let b=2;b\u003cacross-2;b++){\n        if((sign>0&&b>across*.65)||(sign\u003c0&&b\u003cacross*.35))continue;\n        if(bins[b]\u003cbins[b-1]||bins[b]\u003cbins[b+1])continue;\n        const score=(bins[b]+.65*(bins[b-1]+bins[b+1]))/(along/2);\n        if(score>=1.15)candidates.push({b,slope,center,score});\n      }\n    }\n    candidates.sort((a,b)=>b.score-a.score);const best=[];\n    for(const line of candidates){\n      if(best.some(l=>Math.abs(l.b-line.b)\u003c6&&Math.abs(l.slope-line.slope)*along\u003c12))continue;\n      best.push(line);if(best.length===4)break;\n    }\n    // Retain a weak outer-zone alternative even if a shadow or grid\n    // produces stronger lines near the centre of the frame.\n    for(const line of candidates.filter(v=>sign>0?v.b\u003cacross*.23:v.b>across*.77)){\n      if(best.some(l=>Math.abs(l.b-line.b)\u003c5&&Math.abs(l.slope-line.slope)*along\u003c10))continue;\n      best.push(line);if(best.length>=6)break;\n    }\n    return best;\n  };\n  const top=find(false,1),bottom=find(false,-1),left=find(true,1),right=find(true,-1);\n  if(seed){\n    const fromSeed=(p,q,vertical)=>{\n      const a=vertical?p.y*(h-1):p.x*(w-1),b=vertical?q.y*(h-1):q.x*(w-1),v=vertical?p.x*(w-1):p.y*(h-1),z=vertical?q.x*(w-1):q.y*(h-1),center=(vertical?h-1:w-1)/2;\n      if(Math.abs(b-a)\u003c8)return null;const slope=(z-v)/(b-a);\n      if(Math.abs(slope)>.65)return null;\n      return {b:v+slope*(center-a),slope,center,score:3};\n    };\n    for(const [list,a,b,v] of [[top,0,1,false],[right,1,2,true],[bottom,3,2,false],[left,0,3,true]]){\n      const line=fromSeed(seed[a],seed[b],v);if(line)list.push(line);\n    }\n  }\n  // A page corner just outside the image cannot be captured automatically.\n  // Allow a clipped side as a last candidate, but only when the other\n  // three detected sides and the photometric checks support the document.\n  for(const [list,b,center] of [[left,0,(h-1)/2],[right,w-1,(h-1)/2],[top,0,(w-1)/2],[bottom,h-1,(w-1)/2]])list.push({b,slope:0,center,score:0,clipped:true});\n  const intersection=(v,t)=>{\n    const vx=v.b-v.slope*v.center,ty=t.b-t.slope*t.center,den=1-v.slope*t.slope;\n    const x=(vx+v.slope*ty)/den,y=ty+t.slope*x;\n    if(x\u003c-.065*w||y\u003c-.065*h||x>1.065*w||y>1.065*h)return null;\n    return {x:clamp(x/(w-1),0,1),y:clamp(y/(h-1),0,1)}\n  };\n  const combos=[];\n  for(const l of left)for(const r of right)for(const t of top)for(const b of bottom){\n    if([l,r,t,b].filter(v=>v.clipped).length>1||r.b-l.b\u003cw*.23||b.b-t.b\u003ch*.20)continue;\n    const q=[intersection(l,t),intersection(r,t),intersection(r,b),intersection(l,b)];\n    if(q.some(p=>!p)||!validQuad(q,.14))continue;\n    const a=area(q);if(a>.94)continue;\n    const norm=(v,list)=>Math.min(1,v.score/Math.max(1,list[0]?.score||1));\n    const votes=(norm(l,left)+norm(r,right)+norm(t,top)+norm(b,bottom))/4;\n    const rough=.30*a+.70*votes;\n    if(q.filter(p=>p.x\u003c.012||p.x>.988||p.y\u003c.012||p.y>.988).length>=2)continue;\n    combos.push({q,rough});\n  }\n  combos.sort((a,b)=>b.rough-a.rough);\n  for(const {q,rough} of combos.slice(0,55))visit(q,rough);\n}\n// Sub-pixel-style local line adjustment after the coarse line search.\n// Keeping both endpoints tied to a single edge prevents snapping a corner\n// independently onto a nearby printed table line.\nfunction refineLines(q,g,w,h){\n  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),reach=Math.min(9,Math.max(3,Math.round(Math.min(w,h)*.05)));\n  const offsets=[-reach,-reach*2/3,-reach/3,0,reach/3,reach*2/3,reach];\n  const sample=(x,y)=>{\n    x=Math.round(x);y=Math.round(y);if(x\u003c1||x>=w-1||y\u003c1||y>=h-1)return NaN;\n    const k=y*w+x;return (g[k]*2+g[k-1]+g[k+1]+g[k-w]+g[k+w])/6;\n  };\n  const lines=[];\n  for(let i=0;i\u003c4;i++){\n    const a=pts[i],b=pts[(i+1)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;\n    const evaluate=(u,v)=>{\n      let sum=0,count=0;\n      for(let j=2;j\u003c=18;j++){const t=j/20,off=u+(v-u)*t,x=a.x+(b.x-a.x)*t+nx*off,y=a.y+(b.y-a.y)*t+ny*off;\n        const near=sample(x+nx*2,y+ny*2)-sample(x-nx*2,y-ny*2);\n        const far=sample(x+nx*6,y+ny*6)-sample(x-nx*6,y-ny*6);\n        if(Number.isFinite(near)&&Number.isFinite(far)){count++;if(near>0&&far>0)sum+=Math.min(12,near,far)}\n      }\n      return count>=12?sum/count-.018*(Math.abs(u)+Math.abs(v)):-Infinity;\n    };\n    let u0=0,v0=0,base=evaluate(0,0),score=base;\n    for(const u of offsets)for(const v of offsets){const f=evaluate(u,v);if(f>score+.05){score=f;u0=u;v0=v}}\n    if(score\u003cbase+.28){u0=v0=0}\n    lines.push([{x:a.x+nx*u0,y:a.y+ny*u0},{x:b.x+nx*v0,y:b.y+ny*v0}]);\n  }\n  const refined=[];\n  for(let i=0;i\u003c4;i++){\n    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;\n    if(Math.abs(den)\u003c1e-5)return q;\n    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den;\n    const p={x:(a.x+t*ux)/(w-1),y:(a.y+t*uy)/(h-1)};\n    if(dist(p,q[i])>.065)return q;\n    refined.push(p);\n  }\n  return validQuad(refined,.075)?refined:q;\n}\nfunction detectDocument({data,width:w,height:h}){\n  if(w\u003c30||h\u003c30)return {quad:null,confidence:0,sharpness:0};\n  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h),mean=mean3x3(g,w,h);let best=null,bestScore=.52,bestStrong=false,bestRank=.52,bestLine=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};\n  const consider=(points,count,edge=false,line=false,rough=0)=>{\n    const hull=convexHull(points),quad=toQuad(hull);if(!quad||!validQuad(quad,.075))return;\n    const a=area(quad),ha=area(hull);if(a>.94||a/ha\u003c.76)return;\n    const touches=quad.filter(p=>p.x\u003c.012||p.x>.988||p.y\u003c.012||p.y>.988).length;\n    if(touches>=2)return;\n    const {strength,coverage,weakStrength,weakCoverage}=edgeStrength(quad,grad,w,h);\n    if(weakCoverage\u003c(line?.48:.58))return;\n    const fill=count/(n*Math.max(ha,.001));if(!edge&&fill\u003c.42)return;\n    const evidence=paperEvidence(quad,mean,w,h);\n    // Favour a complete, light sheet; reject the dark phone silhouette and\n    // ambiguous closed outlines. Some unsupported samples are allowed for a\n    // shadow crossing an actual page edge.\n    if(evidence.total\u003c(line?33:45))return;\n    const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative\u003c=.27&&evidence.farSides>=2&&evidence.farPositive>=.40&&evidence.localSides>=3;\n    // At low contrast, require consistent light-paper polarity along all\n    // four edges, not merely a faint rectangle or a patch of wood grain.\n    const weak=weakCoverage>=.72&&weakStrength>=.36&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative\u003c=.10&&!touches&&a>=.10&&evidence.farSides>=3&&evidence.farPositive>=.57&&evidence.localSides>=3;\n    // Lines can bridge broken corners, but still need three sustained\n    // transitions and enough positive paper evidence to reject a table/grid.\n    const nearBorder=quad.some(p=>p.x\u003c.028||p.x>.972||p.y\u003c.028||p.y>.972);\n    const xs=quad.map(p=>p.x),ys=quad.map(p=>p.y);\n    const spansFrame=(Math.min(...xs)\u003c.04&&Math.max(...xs)>.96)||(Math.min(...ys)\u003c.04&&Math.max(...ys)>.96);\n    const broken=line&&a>=.23&&evidence.weakSides>=3&&evidence.farNegative\u003c=.30&&(nearBorder?spansFrame&&evidence.localSides>=3&&evidence.stepSides>=2:evidence.localSides===4&&evidence.stepSides>=3)&&evidence.farSides>=2&&evidence.farPositive>=.48&&evidence.weakPositive>=.47&&evidence.weakNegative\u003c=.28&&weakCoverage>=.52;\n    if(!strong&&!weak&&!broken)return;\n    const angles=quad.map((p,i)=>{const a=quad[(i+3)%4],b=quad[(i+1)%4];return Math.abs(((a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y))/(dist(a,p)*dist(b,p)))});\n    const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore\u003c.32||(!strong&&angleScore\u003c.45))return;\n    let score=strong?\n      .23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0):\n      .12*weakStrength+.12*weakCoverage+.30*Math.min(1,a/.72)+.12*(a/ha)+.10*angleScore+.24*evidence.weakPositive-.15*evidence.weakNegative-.055-(edge?.035:0);\n    if(broken&&!strong&&!weak)score=Math.max(score,.61+.10*Math.min(1,a/.7)+.035*evidence.stepSides);\n    const confidence=nearBorder?Math.min(score,.70):score; // manual only near the image edge\n    // Prefer larger trustworthy outside quadrilaterals over tables/boxes\n    // nested inside a page. Do not trade away the minimum evidence gates.\n    const rank=score+.18*a+.045*evidence.farSides+.16*angleScore+.10*evidence.localSides+(line?.23*rough:0);\n    if(rank>bestRank){bestRank=rank;bestScore=confidence;best=quad;bestLine=line;bestStrong=strong&&evidence.positive>=.84&&coverage>=.85&&a>=.46}\n  };\n  // Look for light paper at several brightness levels. Lower thresholds keep\n  // shadowed portions of a page connected when the background is darker;\n  // high percentile thresholds help with pale backgrounds and uneven light.\n  const t=otsu(hist,n),p55=percentile(hist,n,.55),p80=percentile(hist,n,.8),mask=new Uint8Array(n);\n  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-1,p80-2,p80-4,p80-7,p55-1,p55-3].map(v=>Math.round(clamp(v))))];\n  let passes=0;\n  for(const threshold of ts){\n    if(threshold\u003c12||threshold>254)continue;\n    for(let i=0;i\u003cn;i++)mask[i]=g[i]>threshold;\n    components(mask,w,h,(p,c)=>consider(p,c),.035,workspace);\n    // Stop only for a large page with strong, consistent outer edges. Weak\n    // or ambiguous scenes still use all thresholds and contour fallbacks.\n    if(++passes>=2&&bestStrong&&bestScore>=.91)break;\n  }\n  if(!best||bestScore\u003c.78){\n    mask.fill(0);for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){const i=y*w+x;if(grad[i]>39){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}}\n    components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace)\n  }\n  // Faint contours can survive a gradual lighting change even when no\n  // global intensity threshold separates all of the sheet from the table.\n  if(!best||bestScore\u003c.72){\n    const smooth=new Float32Array(n);\n    for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){\n      const i=y*w+x;\n      smooth[i]=(g[i-w-1]+g[i-w]+g[i-w+1]+g[i-1]+g[i]+g[i+1]+g[i+w-1]+g[i+w]+g[i+w+1])/9;\n    }\n    // First prefer sharper contours. If that fails, trace very faint lines,\n    // requiring the same four-sided, positive paper evidence above.\n    const softGrad=new Float32Array(n);\n    for(let y=2;y\u003ch-2;y++)for(let x=2;x\u003cw-2;x++){\n      const i=y*w+x,dx=smooth[i+1]-smooth[i-1],dy=smooth[i+w]-smooth[i-w];\n      softGrad[i]=dx*dx+dy*dy;\n    }\n    for(const limit of [14.44,4.0,2.25]){\n      mask.fill(0);\n      for(let y=2;y\u003ch-2;y++)for(let x=2;x\u003cw-2;x++){\n        const i=y*w+x;if(softGrad[i]>=limit)mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1;\n      }\n      components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace);\n      if(bestScore>=.75)break;\n    }\n  }\n  if(!best||!bestStrong||bestScore\u003c.79){\n    outerLineCandidates(mean,w,h,(q,rough)=>consider(q,0,true,true,rough),best);\n  }\n  if(bestLine&&best&&bestScore>=.72&&!best.some(p=>p.x\u003c.028||p.x>.972||p.y\u003c.028||p.y>.972))best=refineLines(best,g,w,h);\n  return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}\n}\n// Build a projective mapping from a unit output rectangle to a quadrilateral.\nfunction homography(q){\n  const [a,b,c,d]=q,dx1=b.x-c.x,dx2=d.x-c.x,dy1=b.y-c.y,dy2=d.y-c.y,dx3=a.x-b.x+c.x-d.x,dy3=a.y-b.y+c.y-d.y;\n  let g=0,h=0;const den=dx1*dy2-dx2*dy1;\n  if(Math.abs(dx3)+Math.abs(dy3)>1e-9){if(Math.abs(den)\u003c1e-12)throw new Error('Ongeldige hoeken');g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den}\n  return [b.x-a.x+g*b.x,d.x-a.x+h*d.x,a.x,b.y-a.y+g*b.y,d.y-a.y+h*d.y,a.y,g,h]\n}\n// ISO 216 dimensions in millimetres. Use the actual rounded standard sizes,\n// not sqrt(2), so the output and PDF media box agree exactly.\nconst PAPER_MM={a0:[841,1189],a1:[594,841],a2:[420,594],a3:[297,420],a4:[210,297],a5:[148,210],a6:[105,148]};\nfunction normalizePaper(format,fallback='a4'){return format==='original'||Object.hasOwn(PAPER_MM,format)?format:fallback}\nfunction paperDimensions(format,landscape=false){\n  const mm=PAPER_MM[format];return mm?(landscape?[mm[1],mm[0]]:mm.slice()):null\n}\nfunction warpDocument({data,width,height},quad,maxSide=2600,format=\"original\"){\n  if(!validQuad(quad))throw new Error('De hoeken vormen geen geldige pagina.');\n  const q=quad.map(p=>({x:p.x*(width-1),y:p.y*(height-1)}));\n  let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));\n  const dimensions=paperDimensions(format,w>h);\n  if(dimensions){\n    const long=Math.min(maxSide,Math.max(w,h)),factor=long/Math.max(...dimensions);\n    w=Math.max(2,Math.round(dimensions[0]*factor));h=Math.max(2,Math.round(dimensions[1]*factor));\n  }else{\n    const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));\n  }\n  const M=homography(q),out=new Uint8ClampedArray(w*h*4);\n  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);\n  const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;\n  let k=0;\n  for(let y=0;y\u003ch;y++){\n    const v=y*invH;\n    let nx=M[1]*v+M[2],ny=M[4]*v+M[5],den=M[7]*v+1;\n    for(let x=0;x\u003cw;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){\n      const sx=Math.max(0,Math.min(maxX,nx/den)),sy=Math.max(0,Math.min(maxY,ny/den));\n      const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;\n      const j=iy*stride+ix*4,jx=j+(ix\u003cmaxX?4:0),jy=j+(iy\u003cmaxY?stride:0),jxy=jy+(ix\u003cmaxX?4:0);\n      const a=(1-fx)*(1-fy),b=fx*(1-fy),c=(1-fx)*fy,d=fx*fy;\n      out[k]=data[j]*a+data[jx]*b+data[jy]*c+data[jxy]*d;\n      out[k+1]=data[j+1]*a+data[jx+1]*b+data[jy+1]*c+data[jxy+1]*d;\n      out[k+2]=data[j+2]*a+data[jx+2]*b+data[jy+2]*c+data[jxy+2]*d;\n      out[k+3]=255;\n    }\n  }\n  return {data:out,width:w,height:h}\n}\nfunction filterImage({data,width:w,height:h},mode){\n  const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};\n  const n=w*h,gray=new Uint8Array(n);\n  for(let i=0,k=0;i\u003cn;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);\n  if(mode==='gray'){for(let i=0,k=0;i\u003cn;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}\n  // Local background estimation from high luminance percentile in blocks.\n  // Interpolation prevents block seams and preserves small text and color.\n  const block=Math.max(16,Math.round(Math.max(w,h)/(mode==='bw'?32:24))),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);\n  for(let by=0;by\u003crows;by++)for(let bx=0;bx\u003ccols;bx++){\n    hist.fill(0);let count=0;for(let y=by*block;y\u003cMath.min(h,(by+1)*block);y++)for(let x=bx*block;x\u003cMath.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}\n    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.83))\n  }\n  for(let y=0;y\u003ch;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;\n    for(let x=0;x\u003cw;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;\n      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;\n      if(mode==='bw'){\n        // White paper, black ink, and a continuous grayscale ramp for faint\n        // text/line edges. A hard threshold erased light-grey fine print.\n        const center=gray[i],near=(gray[x>0?i-1:i]+gray[x\u003cw-1?i+1:i]+gray[y>0?i-w:i]+gray[y\u003ch-1?i+w:i])/4;\n        const darkness=Math.max(0,local-center)+Math.max(0,near-center)*.42;\n        const relative=darkness/Math.max(65,local);\n        const ink=clamp((relative-.010)/.185,0,1);\n        const bw=Math.round(255*(1-Math.pow(ink,.78)));\n        out[k]=out[k+1]=out[k+2]=bw;\n      }\n      else {const factor=Math.min(2.4,245/Math.max(85,local));for(let c=0;c\u003c3;c++)out[k+c]=clamp((data[k+c]*factor-128)*1.12+128)}\n    }\n  }\n  return {data:out,width:w,height:h}\n}\n\n\nconst funcs={detect:detectDocument,warp:warpDocument,filter:filterImage};\nself.onmessage=({data:{id,op,args}})=>{try{const result=funcs[op](...args);self.postMessage({id,result},result.data?[result.data.buffer]:[])}catch(error){self.postMessage({id,error:error.message})}};\n";
+const __workerSource="'use strict';\n// Dependency-free document Computer Vision. Coordinates are normalized [0,1].\n// The same routines run in a Web Worker or (as fallback) on the main thread.\nconst clamp=(v,min=0,max=255)=>Math.max(min,Math.min(max,v));\nconst fullQuad=()=>[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];\nconst dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);\nconst cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);\nfunction area(p){return Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a.x*b.y-b.x*a.y},0))/2}\nfunction validQuad(p,min=.008){return Array.isArray(p)&&p.length===4&&p.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.x\u003c=1&&q.y>=0&&q.y\u003c=1)&&area(p)>min&&p.every((q,i)=>cross(q,p[(i+1)%4],p[(i+2)%4])>1e-5&&dist(q,p[(i+1)%4])>.025)}\nfunction convexHull(points){\n  points.sort((a,b)=>a.x-b.x||a.y-b.y); const lo=[],hi=[];\n  for(const p of points){while(lo.length>1&&cross(lo.at(-2),lo.at(-1),p)\u003c=0)lo.pop();lo.push(p)}\n  for(let i=points.length-1;i>=0;i--){const p=points[i];while(hi.length>1&&cross(hi.at(-2),hi.at(-1),p)\u003c=0)hi.pop();hi.push(p)}\n  lo.pop();hi.pop();return lo.concat(hi)\n}\nfunction toQuad(hull){\n  if(hull.length\u003c4)return null;const p=hull.slice();\n  while(p.length>4){let idx=0,best=Infinity;for(let i=0;i\u003cp.length;i++){const cost=Math.abs(cross(p[(i+p.length-1)%p.length],p[i],p[(i+1)%p.length]));if(cost\u003cbest){best=cost;idx=i}}p.splice(idx,1)}\n  // Sorted hull is clockwise in image coordinates. Choose visual top-left.\n  let start=0;for(let i=1;i\u003c4;i++)if(p[i].x+p[i].y\u003cp[start].x+p[start].y)start=i;\n  return p.slice(start).concat(p.slice(0,start))\n}\nfunction otsu(hist,n){let sum=0;for(let i=0;i\u003c256;i++)sum+=i*hist[i];let back=0,bs=0,best=-1,t=128;for(let i=0;i\u003c256;i++){back+=hist[i];if(!back)continue;const front=n-back;if(!front)break;bs+=i*hist[i];const d=bs/back-(sum-bs)/front,score=back*front*d*d;if(score>best){best=score;t=i}}return t}\nfunction percentile(hist,n,q){let s=0;for(let i=0;i\u003c256;i++){s+=hist[i];if(s>=n*q)return i}return 255}\nfunction components(mask,w,h,visit,minFraction=.035,workspace){\n  // Reuse flood-fill buffers and don't allocate arrays or closures for every\n  // pixel / tiny speck. Build row extrema only for sufficiently large regions.\n  const seen=workspace?.seen||new Uint8Array(mask.length),queue=workspace?.queue||new Int32Array(mask.length);\n  seen.fill(0);const minX=new Int16Array(h),maxX=new Int16Array(h),minimum=w*h*minFraction;\n  for(let start=0;start\u003cmask.length;start++){\n    if(!mask[start]||seen[start])continue;\n    let head=0,tail=1;queue[0]=start;seen[start]=1;\n    while(head\u003ctail){\n      const k=queue[head++],x=k%w;\n      let j=k-1;if(x>0&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k+1;if(x\u003cw-1&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k-w;if(k>=w&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n      j=k+w;if(j\u003cmask.length&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}\n    }\n    if(tail\u003cminimum||tail>w*h*.95)continue;\n    minX.fill(w);maxX.fill(-1);let ymin=h,ymax=0;\n    for(let i=0;i\u003ctail;i++){\n      const k=queue[i],x=k%w,y=(k/w)|0;\n      if(x\u003cminX[y])minX[y]=x;if(x>maxX[y])maxX[y]=x;if(y\u003cymin)ymin=y;if(y>ymax)ymax=y;\n    }\n    if(ymax-ymin\u003ch*.12)continue;\n    const points=[];\n    for(let y=ymin;y\u003c=ymax;y++)if(maxX[y]>=0){points.push({x:minX[y]/(w-1),y:y/(h-1)});if(maxX[y]!==minX[y])points.push({x:maxX[y]/(w-1),y:y/(h-1)})}\n    visit(points,tail);\n  }\n}\nfunction grayAndGradient(data,w,h){\n  const n=w*h,g=new Uint8Array(n),hist=new Uint32Array(256),grad=new Float32Array(n);let sharp=0,interior=0;\n  for(let i=0,j=0;i\u003cn;i++,j+=4){const r=data[j],green=data[j+1],b=data[j+2];\n    // Ordinary invoice paper is usually neutral; a pale wooden table can\n    // have nearly identical luminance but a different colour.\n    const chroma=Math.max(r,green,b)-Math.min(r,green,b);\n    g[i]=clamp(Math.round(r*.299+green*.587+b*.114-.48*chroma));hist[g[i]]++}\n  for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){const k=y*w+x;const dx=g[k+1]-g[k-1],dy=g[k+w]-g[k-w];grad[k]=Math.sqrt(dx*dx+dy*dy);if(x>w*.12&&x\u003cw*.88&&y>h*.12&&y\u003ch*.88){const lap=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];sharp+=lap*lap;interior++}}\n  return {g,hist,grad,sharpness:sharp/Math.max(1,interior)}\n}\nfunction edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;\n  for(let i=0;i\u003c4;i++){const a=q[i],b=q[(i+1)%4];for(let j=1;j\u003c=23;j++){const t=j/24,x=Math.round((a.x+(b.x-a.x)*t)*(w-1)),y=Math.round((a.y+(b.y-a.y)*t)*(h-1));let m=0;for(let dy=-2;dy\u003c=2;dy++)for(let dx=-2;dx\u003c=2;dx++){const xx=x+dx,yy=y+dy;if(xx>0&&xx\u003cw-1&&yy>0&&yy\u003ch-1)m=Math.max(m,grad[yy*w+xx])}total+=Math.min(1,m/38);if(m>20)count++;weakTotal+=Math.min(1,m/6);if(m>=2.7)weakCount++}}\n  return {strength:total/92,coverage:count/92,weakStrength:weakTotal/92,weakCoverage:weakCount/92}\n}\n// A page edge usually separates lighter paper on the inside from its\n// surroundings. An interior phone shadow has the reverse polarity. Measure\n// across each side in pixel coordinates instead of rewarding any dark outline.\nfunction mean3x3(g,w,h){\n  const mean=new Float32Array(g.length);\n  for(let y=0;y\u003ch;y++)for(let x=0;x\u003cw;x++){\n    const k=y*w+x;\n    if(x>0&&x\u003cw-1&&y>0&&y\u003ch-1){mean[k]=(g[k-w-1]+g[k-w]+g[k-w+1]+g[k-1]+g[k]+g[k+1]+g[k+w-1]+g[k+w]+g[k+w+1])/9;continue}\n    let sum=0,count=0;\n    for(let dy=-1;dy\u003c=1;dy++)for(let dx=-1;dx\u003c=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx\u003cw&&yy>=0&&yy\u003ch){sum+=g[yy*w+xx];count++}}\n    mean[k]=sum/count;\n  }\n  return mean;\n}\nfunction paperEvidence(q,mean,w,h){\n  let positive=0,negative=0,strongSides=0,total=0,weakPositive=0,weakNegative=0,weakSides=0,farPositive=0,farNegative=0,farTotal=0,farSides=0,stepSides=0,localSides=0;\n  // Reuse the precomputed neighborhood means across all edge candidates.\n  const sample=(x,y)=>mean[Math.round(y)*w+Math.round(x)];\n  for(let i=0;i\u003c4;i++){\n    const a={x:q[i].x*(w-1),y:q[i].y*(h-1)},b={x:q[(i+1)%4].x*(w-1),y:q[(i+1)%4].y*(h-1)};\n    const length=dist(a,b),nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length;\n    if(length\u003c8)continue;\n    let sidePositive=0,sideCount=0,sideWeak=0,sideFar=0,farCount=0,sideStep=0,sideLocal=0,localCount=0;\n    for(let j=2;j\u003c=18;j++){\n      const t=j/20,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;\n      let inner=0,outer=0,k=0;\n      for(const d of [4,6,8]){\n        const ix=x+nx*d,iy=y+ny*d,ox=x-nx*d,oy=y-ny*d;\n        if(ix\u003c0||ix>w-1||iy\u003c0||iy>h-1||ox\u003c0||ox>w-1||oy\u003c0||oy>h-1)continue;\n        inner+=sample(ix,iy);outer+=sample(ox,oy);k++;\n      }\n      if(!k)continue;\n      total++;sideCount++;\n      const delta=(inner-outer)/k;\n      if(delta>=10){positive++;sidePositive++}\n      else if(delta\u003c=-10)negative++;\n      if(delta>=2.2){weakPositive++;sideWeak++}else if(delta\u003c=-2.2)weakNegative++;\n      // A focused transition at the proposed boundary, not a gradual light\n      // ramp along a shadow or an arbitrary line through a printed table.\n      let local=-Infinity;\n      for(const off of [-2,0,2]){\n        const ix=x+nx*(off+2),iy=y+ny*(off+2),ox=x+nx*(off-2),oy=y+ny*(off-2);\n        if(ix\u003c1||ix>w-2||iy\u003c1||iy>h-2||ox\u003c1||ox>w-2||oy\u003c1||oy>h-2)continue;\n        local=Math.max(local,sample(ix,iy)-sample(ox,oy));\n      }\n      if(Number.isFinite(local)){localCount++;if(delta>=1.8&&local>=Math.max(1.0,delta*.44))sideLocal++}\n      // A printed rule has approximately the same paper on both sides.\n      // Compare bands farther away, not just the white/black ink boundary.\n      const far=Math.min(13,Math.max(7,length*.075)),ix=x+nx*far,iy=y+ny*far,ox=x-nx*far,oy=y-ny*far;\n      if(ix>=1&&ix\u003cw-1&&iy>=1&&iy\u003ch-1&&ox>=1&&ox\u003cw-1&&oy>=1&&oy\u003ch-1){\n        const d=sample(ix,iy)-sample(ox,oy);farCount++;farTotal++;\n        if(d>=2.0){farPositive++;sideFar++}else if(d\u003c=-2.0)farNegative++;\n        if(Math.abs(delta)>=2.0&&Math.abs(d)>=1.5&&delta*d>0)sideStep++;\n      }\n    }\n    if(sideCount>=9&&sidePositive/sideCount>=.35)strongSides++;\n    if(sideCount>=9&&sideWeak/sideCount>=.60)weakSides++;\n    if(farCount>=7&&sideFar/farCount>=.48)farSides++;\n    if(farCount>=7&&sideStep/farCount>=.46)stepSides++;\n    if(localCount>=7&&sideLocal/localCount>=.54)localSides++;\n  }\n  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides,farPositive:farPositive/Math.max(1,farTotal),farNegative:farNegative/Math.max(1,farTotal),farSides,stepSides,localSides};\n}\n// Recover straight outer edges even when shadows break a connected contour.\n// Vote for persistent intensity steps, not narrow printed rules. Work on\n// the same 320px analysis image; never allocate a full-resolution Hough map.\nfunction outerLineCandidates(smooth,w,h,visit,seed){\n  const n=w*h;\n  const slopes=[-.48,-.36,-.25,-.17,-.10,-.05,0,.05,.10,.17,.25,.36,.48];\n  const find=(vertical,sign)=>{\n    const across=vertical?w:h,along=vertical?h:w,center=(along-1)/2,candidates=[];\n    const values=new Float32Array(n),stride=vertical?1:w;\n    for(let a=3;a\u003calong-3;a++)for(let b=3;b\u003cacross-3;b++){\n      const k=vertical?a*w+b:b*w+a,d=Math.min(6,b-1,across-b-2);\n      const near=(smooth[k+2*stride]-smooth[k-2*stride])*sign;\n      const far=(smooth[k+d*stride]-smooth[k-d*stride])*sign;\n      // The step has to persist beyond a thin printed line.\n      if(near>=1.4&&far>=1.3)values[k]=Math.min(14,Math.sqrt(near*far));\n    }\n    const bins=new Float32Array(across+2);\n    for(const slope of slopes){\n      bins.fill(0);\n      for(let a=3;a\u003calong-3;a+=2){const shift=slope*(a-center);\n        for(let b=3;b\u003cacross-3;b++){const k=vertical?a*w+b:b*w+a,v=values[k];if(!v)continue;\n          const bin=Math.round(b-shift);if(bin>=1&&bin\u003cacross)bins[bin]+=v;\n        }\n      }\n      for(let b=2;b\u003cacross-2;b++){\n        if((sign>0&&b>across*.65)||(sign\u003c0&&b\u003cacross*.35))continue;\n        if(bins[b]\u003cbins[b-1]||bins[b]\u003cbins[b+1])continue;\n        const score=(bins[b]+.65*(bins[b-1]+bins[b+1]))/(along/2);\n        if(score>=1.15)candidates.push({b,slope,center,score});\n      }\n    }\n    candidates.sort((a,b)=>b.score-a.score);const best=[];\n    for(const line of candidates){\n      if(best.some(l=>Math.abs(l.b-line.b)\u003c6&&Math.abs(l.slope-line.slope)*along\u003c12))continue;\n      best.push(line);if(best.length===4)break;\n    }\n    // Retain a weak outer-zone alternative even if a shadow or grid\n    // produces stronger lines near the centre of the frame.\n    for(const line of candidates.filter(v=>sign>0?v.b\u003cacross*.23:v.b>across*.77)){\n      if(best.some(l=>Math.abs(l.b-line.b)\u003c5&&Math.abs(l.slope-line.slope)*along\u003c10))continue;\n      best.push(line);if(best.length>=6)break;\n    }\n    return best;\n  };\n  const top=find(false,1),bottom=find(false,-1),left=find(true,1),right=find(true,-1);\n  if(seed){\n    const fromSeed=(p,q,vertical)=>{\n      const a=vertical?p.y*(h-1):p.x*(w-1),b=vertical?q.y*(h-1):q.x*(w-1),v=vertical?p.x*(w-1):p.y*(h-1),z=vertical?q.x*(w-1):q.y*(h-1),center=(vertical?h-1:w-1)/2;\n      if(Math.abs(b-a)\u003c8)return null;const slope=(z-v)/(b-a);\n      if(Math.abs(slope)>.65)return null;\n      return {b:v+slope*(center-a),slope,center,score:3};\n    };\n    for(const [list,a,b,v] of [[top,0,1,false],[right,1,2,true],[bottom,3,2,false],[left,0,3,true]]){\n      const line=fromSeed(seed[a],seed[b],v);if(line)list.push(line);\n    }\n  }\n  // A page corner just outside the image cannot be captured automatically.\n  // Allow a clipped side as a last candidate, but only when the other\n  // three detected sides and the photometric checks support the document.\n  for(const [list,b,center] of [[left,0,(h-1)/2],[right,w-1,(h-1)/2],[top,0,(w-1)/2],[bottom,h-1,(w-1)/2]])list.push({b,slope:0,center,score:0,clipped:true});\n  const intersection=(v,t)=>{\n    const vx=v.b-v.slope*v.center,ty=t.b-t.slope*t.center,den=1-v.slope*t.slope;\n    const x=(vx+v.slope*ty)/den,y=ty+t.slope*x;\n    if(x\u003c-.065*w||y\u003c-.065*h||x>1.065*w||y>1.065*h)return null;\n    return {x:clamp(x/(w-1),0,1),y:clamp(y/(h-1),0,1)}\n  };\n  const combos=[];\n  for(const l of left)for(const r of right)for(const t of top)for(const b of bottom){\n    if([l,r,t,b].filter(v=>v.clipped).length>1||r.b-l.b\u003cw*.23||b.b-t.b\u003ch*.20)continue;\n    const q=[intersection(l,t),intersection(r,t),intersection(r,b),intersection(l,b)];\n    if(q.some(p=>!p)||!validQuad(q,.14))continue;\n    const a=area(q);if(a>.94)continue;\n    const norm=(v,list)=>Math.min(1,v.score/Math.max(1,list[0]?.score||1));\n    const votes=(norm(l,left)+norm(r,right)+norm(t,top)+norm(b,bottom))/4;\n    const rough=.30*a+.70*votes;\n    if(q.filter(p=>p.x\u003c.012||p.x>.988||p.y\u003c.012||p.y>.988).length>=2)continue;\n    combos.push({q,rough});\n  }\n  combos.sort((a,b)=>b.rough-a.rough);\n  for(const {q,rough} of combos.slice(0,55))visit(q,rough);\n}\n// Sub-pixel-style local line adjustment after the coarse line search.\n// Keeping both endpoints tied to a single edge prevents snapping a corner\n// independently onto a nearby printed table line.\nfunction refineLines(q,g,w,h){\n  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),reach=Math.min(9,Math.max(3,Math.round(Math.min(w,h)*.05)));\n  const offsets=[-reach,-reach*2/3,-reach/3,0,reach/3,reach*2/3,reach];\n  const sample=(x,y)=>{\n    x=Math.round(x);y=Math.round(y);if(x\u003c1||x>=w-1||y\u003c1||y>=h-1)return NaN;\n    const k=y*w+x;return (g[k]*2+g[k-1]+g[k+1]+g[k-w]+g[k+w])/6;\n  };\n  const lines=[];\n  for(let i=0;i\u003c4;i++){\n    const a=pts[i],b=pts[(i+1)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;\n    const evaluate=(u,v)=>{\n      let sum=0,count=0;\n      for(let j=2;j\u003c=18;j++){const t=j/20,off=u+(v-u)*t,x=a.x+(b.x-a.x)*t+nx*off,y=a.y+(b.y-a.y)*t+ny*off;\n        const near=sample(x+nx*2,y+ny*2)-sample(x-nx*2,y-ny*2);\n        const far=sample(x+nx*6,y+ny*6)-sample(x-nx*6,y-ny*6);\n        if(Number.isFinite(near)&&Number.isFinite(far)){count++;if(near>0&&far>0)sum+=Math.min(12,near,far)}\n      }\n      return count>=12?sum/count-.018*(Math.abs(u)+Math.abs(v)):-Infinity;\n    };\n    let u0=0,v0=0,base=evaluate(0,0),score=base;\n    for(const u of offsets)for(const v of offsets){const f=evaluate(u,v);if(f>score+.05){score=f;u0=u;v0=v}}\n    if(score\u003cbase+.28){u0=v0=0}\n    lines.push([{x:a.x+nx*u0,y:a.y+ny*u0},{x:b.x+nx*v0,y:b.y+ny*v0}]);\n  }\n  const refined=[];\n  for(let i=0;i\u003c4;i++){\n    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;\n    if(Math.abs(den)\u003c1e-5)return q;\n    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den;\n    const p={x:(a.x+t*ux)/(w-1),y:(a.y+t*uy)/(h-1)};\n    if(dist(p,q[i])>.065)return q;\n    refined.push(p);\n  }\n  return validQuad(refined,.075)?refined:q;\n}\nfunction detectDocument({data,width:w,height:h}){\n  if(w\u003c30||h\u003c30)return {quad:null,confidence:0,sharpness:0};\n  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h),mean=mean3x3(g,w,h);let best=null,bestScore=.52,bestStrong=false,bestRank=.52,bestLine=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};\n  const consider=(points,count,edge=false,line=false,rough=0)=>{\n    const hull=convexHull(points),quad=toQuad(hull);if(!quad||!validQuad(quad,.075))return;\n    const a=area(quad),ha=area(hull);if(a>.94||a/ha\u003c.76)return;\n    const touches=quad.filter(p=>p.x\u003c.012||p.x>.988||p.y\u003c.012||p.y>.988).length;\n    if(touches>=2)return;\n    const {strength,coverage,weakStrength,weakCoverage}=edgeStrength(quad,grad,w,h);\n    if(weakCoverage\u003c(line?.48:.58))return;\n    const fill=count/(n*Math.max(ha,.001));if(!edge&&fill\u003c.42)return;\n    const evidence=paperEvidence(quad,mean,w,h);\n    // Favour a complete, light sheet; reject the dark phone silhouette and\n    // ambiguous closed outlines. Some unsupported samples are allowed for a\n    // shadow crossing an actual page edge.\n    if(evidence.total\u003c(line?33:45))return;\n    const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative\u003c=.27&&evidence.farSides>=2&&evidence.farPositive>=.40&&evidence.localSides>=3;\n    // At low contrast, require consistent light-paper polarity along all\n    // four edges, not merely a faint rectangle or a patch of wood grain.\n    const weak=weakCoverage>=.72&&weakStrength>=.36&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative\u003c=.10&&!touches&&a>=.10&&evidence.farSides>=3&&evidence.farPositive>=.57&&evidence.localSides>=3;\n    // Lines can bridge broken corners, but still need three sustained\n    // transitions and enough positive paper evidence to reject a table/grid.\n    const nearBorder=quad.some(p=>p.x\u003c.028||p.x>.972||p.y\u003c.028||p.y>.972);\n    const xs=quad.map(p=>p.x),ys=quad.map(p=>p.y);\n    const spansFrame=(Math.min(...xs)\u003c.04&&Math.max(...xs)>.96)||(Math.min(...ys)\u003c.04&&Math.max(...ys)>.96);\n    const broken=line&&a>=.23&&evidence.weakSides>=3&&evidence.farNegative\u003c=.30&&(nearBorder?spansFrame&&evidence.localSides>=3&&evidence.stepSides>=2:evidence.localSides===4&&evidence.stepSides>=3)&&evidence.farSides>=2&&evidence.farPositive>=.48&&evidence.weakPositive>=.47&&evidence.weakNegative\u003c=.28&&weakCoverage>=.52;\n    if(!strong&&!weak&&!broken)return;\n    const angles=quad.map((p,i)=>{const a=quad[(i+3)%4],b=quad[(i+1)%4];return Math.abs(((a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y))/(dist(a,p)*dist(b,p)))});\n    const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore\u003c.32||(!strong&&angleScore\u003c.45))return;\n    let score=strong?\n      .23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0):\n      .12*weakStrength+.12*weakCoverage+.30*Math.min(1,a/.72)+.12*(a/ha)+.10*angleScore+.24*evidence.weakPositive-.15*evidence.weakNegative-.055-(edge?.035:0);\n    if(broken&&!strong&&!weak)score=Math.max(score,.61+.10*Math.min(1,a/.7)+.035*evidence.stepSides);\n    const confidence=nearBorder?Math.min(score,.70):score; // manual only near the image edge\n    // Prefer larger trustworthy outside quadrilaterals over tables/boxes\n    // nested inside a page. Do not trade away the minimum evidence gates.\n    const rank=score+.18*a+.045*evidence.farSides+.16*angleScore+.10*evidence.localSides+(line?.23*rough:0);\n    if(rank>bestRank){bestRank=rank;bestScore=confidence;best=quad;bestLine=line;bestStrong=strong&&evidence.positive>=.84&&coverage>=.85&&a>=.46}\n  };\n  // Look for light paper at several brightness levels. Lower thresholds keep\n  // shadowed portions of a page connected when the background is darker;\n  // high percentile thresholds help with pale backgrounds and uneven light.\n  const t=otsu(hist,n),p55=percentile(hist,n,.55),p80=percentile(hist,n,.8),mask=new Uint8Array(n);\n  const ts=[...new Set([t,t+22,t-22,t-38,p55-8,p80-10,p80-28,p80-1,p80-2,p80-4,p80-7,p55-1,p55-3].map(v=>Math.round(clamp(v))))];\n  let passes=0;\n  for(const threshold of ts){\n    if(threshold\u003c12||threshold>254)continue;\n    for(let i=0;i\u003cn;i++)mask[i]=g[i]>threshold;\n    components(mask,w,h,(p,c)=>consider(p,c),.035,workspace);\n    // Stop only for a large page with strong, consistent outer edges. Weak\n    // or ambiguous scenes still use all thresholds and contour fallbacks.\n    if(++passes>=2&&bestStrong&&bestScore>=.91)break;\n  }\n  if(!best||bestScore\u003c.78){\n    mask.fill(0);for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){const i=y*w+x;if(grad[i]>39){mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1}}\n    components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace)\n  }\n  // Faint contours can survive a gradual lighting change even when no\n  // global intensity threshold separates all of the sheet from the table.\n  if(!best||bestScore\u003c.72){\n    const smooth=new Float32Array(n);\n    for(let y=1;y\u003ch-1;y++)for(let x=1;x\u003cw-1;x++){\n      const i=y*w+x;\n      smooth[i]=(g[i-w-1]+g[i-w]+g[i-w+1]+g[i-1]+g[i]+g[i+1]+g[i+w-1]+g[i+w]+g[i+w+1])/9;\n    }\n    // First prefer sharper contours. If that fails, trace very faint lines,\n    // requiring the same four-sided, positive paper evidence above.\n    const softGrad=new Float32Array(n);\n    for(let y=2;y\u003ch-2;y++)for(let x=2;x\u003cw-2;x++){\n      const i=y*w+x,dx=smooth[i+1]-smooth[i-1],dy=smooth[i+w]-smooth[i-w];\n      softGrad[i]=dx*dx+dy*dy;\n    }\n    for(const limit of [14.44,4.0,2.25]){\n      mask.fill(0);\n      for(let y=2;y\u003ch-2;y++)for(let x=2;x\u003cw-2;x++){\n        const i=y*w+x;if(softGrad[i]>=limit)mask[i]=mask[i-1]=mask[i+1]=mask[i-w]=mask[i+w]=1;\n      }\n      components(mask,w,h,(p,c)=>consider(p,c,true),.012,workspace);\n      if(bestScore>=.75)break;\n    }\n  }\n  if(!best||!bestStrong||bestScore\u003c.79){\n    outerLineCandidates(mean,w,h,(q,rough)=>consider(q,0,true,true,rough),best);\n  }\n  if(bestLine&&best&&bestScore>=.72&&!best.some(p=>p.x\u003c.028||p.x>.972||p.y\u003c.028||p.y>.972))best=refineLines(best,g,w,h);\n  return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}\n}\n// Build a projective mapping from a unit output rectangle to a quadrilateral.\nfunction homography(q){\n  const [a,b,c,d]=q,dx1=b.x-c.x,dx2=d.x-c.x,dy1=b.y-c.y,dy2=d.y-c.y,dx3=a.x-b.x+c.x-d.x,dy3=a.y-b.y+c.y-d.y;\n  let g=0,h=0;const den=dx1*dy2-dx2*dy1;\n  if(Math.abs(dx3)+Math.abs(dy3)>1e-9){if(Math.abs(den)\u003c1e-12)throw new Error('Ongeldige hoeken');g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den}\n  return [b.x-a.x+g*b.x,d.x-a.x+h*d.x,a.x,b.y-a.y+g*b.y,d.y-a.y+h*d.y,a.y,g,h]\n}\n// ISO 216 dimensions in millimetres. Use the actual rounded standard sizes,\n// not sqrt(2), so the output and PDF media box agree exactly.\nconst PAPER_MM={a0:[841,1189],a1:[594,841],a2:[420,594],a3:[297,420],a4:[210,297],a5:[148,210],a6:[105,148]};\nfunction normalizePaper(format,fallback='a4'){return format==='original'||Object.hasOwn(PAPER_MM,format)?format:fallback}\nfunction paperDimensions(format,landscape=false){\n  const mm=PAPER_MM[format];return mm?(landscape?[mm[1],mm[0]]:mm.slice()):null\n}\nfunction warpDocument({data,width,height},quad,maxSide=2600,format=\"original\"){\n  if(!validQuad(quad))throw new Error('De hoeken vormen geen geldige pagina.');\n  const q=quad.map(p=>({x:p.x*(width-1),y:p.y*(height-1)}));\n  let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));\n  const dimensions=paperDimensions(format,w>h);\n  if(dimensions){\n    const long=Math.min(maxSide,Math.max(w,h)),factor=long/Math.max(...dimensions);\n    w=Math.max(2,Math.round(dimensions[0]*factor));h=Math.max(2,Math.round(dimensions[1]*factor));\n  }else{\n    const scale=Math.min(1,maxSide/Math.max(w,h));w=Math.max(2,Math.round(w*scale));h=Math.max(2,Math.round(h*scale));\n  }\n  const M=homography(q),out=new Uint8ClampedArray(w*h*4);\n  const maxX=width-1,maxY=height-1,stride=width*4,invW=1/(w-1),invH=1/(h-1);\n  const stepX=M[0]*invW,stepY=M[3]*invW,stepD=M[6]*invW;\n  let k=0;\n  for(let y=0;y\u003ch;y++){\n    const v=y*invH;\n    let nx=M[1]*v+M[2],ny=M[4]*v+M[5],den=M[7]*v+1;\n    for(let x=0;x\u003cw;x++,k+=4,nx+=stepX,ny+=stepY,den+=stepD){\n      const sx=Math.max(0,Math.min(maxX,nx/den)),sy=Math.max(0,Math.min(maxY,ny/den));\n      const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;\n      const j=iy*stride+ix*4,jx=j+(ix\u003cmaxX?4:0),jy=j+(iy\u003cmaxY?stride:0),jxy=jy+(ix\u003cmaxX?4:0);\n      const a=(1-fx)*(1-fy),b=fx*(1-fy),c=(1-fx)*fy,d=fx*fy;\n      out[k]=data[j]*a+data[jx]*b+data[jy]*c+data[jxy]*d;\n      out[k+1]=data[j+1]*a+data[jx+1]*b+data[jy+1]*c+data[jxy+1]*d;\n      out[k+2]=data[j+2]*a+data[jx+2]*b+data[jy+2]*c+data[jxy+2]*d;\n      out[k+3]=255;\n    }\n  }\n  return {data:out,width:w,height:h}\n}\n// Bump whenever Auto or Zwart-wit changes, so previews and exports of older\n// scans can be rebuilt from the stored unfiltered source.\nconst FILTER_VERSION=3;\nfunction requiresRefilter(page){\n  return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;\n}\nfunction filterImage({data,width:w,height:h},mode){\n  const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};\n  const n=w*h,gray=new Uint8Array(n);\n  for(let i=0,k=0;i\u003cn;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);\n  if(mode==='gray'){for(let i=0,k=0;i\u003cn;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}\n  // Estimate the lighting over larger areas, not at individual characters\n  // or narrow printed bands. A high percentile deliberately ignores ink.\n  const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);\n  for(let by=0;by\u003crows;by++)for(let bx=0;bx\u003ccols;bx++){\n    hist.fill(0);let count=0;for(let y=by*block;y\u003cMath.min(h,(by+1)*block);y++)for(let x=bx*block;x\u003cMath.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}\n    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.90))\n  }\n  // Continuous, monotonic tone curve. The previous narrow curve mapped\n  // gray headers AND their dark text to black. Retain the full tonal range,\n  // keep antialiased letter edges thin, and never dilate ink into neighbors.\n  const bwCurve=new Uint8Array(1025);\n  if(mode==='bw')for(let j=0;j\u003c=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));\n  for(let y=0;y\u003ch;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;\n    for(let x=0;x\u003cw;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;\n      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;\n      if(mode==='bw'){\n        const ratio=gray[i]/Math.max(65,local);\n        const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];\n        out[k]=out[k+1]=out[k+2]=bw;\n      }else{\n        // A little more white on neutral paper highlights. Keep color in\n        // text, stamps, and photos; do not threshold faint gray print.\n        const factor=Math.min(2.4,249/Math.max(85,local));\n        const chroma=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2]);\n        const white=.55*clamp((gray[i]/Math.max(85,local)-.95)/.05,0,1)*clamp((30-chroma)/18,0,1);\n        for(let c=0;c\u003c3;c++){\n          const value=clamp((data[k+c]*factor-128)*1.12+128);\n          out[k+c]=value+(255-value)*white;\n        }\n      }\n    }\n  }\n  return {data:out,width:w,height:h}\n}\n\n\nconst funcs={detect:detectDocument,warp:warpDocument,filter:filterImage};\nself.onmessage=({data:{id,op,args}})=>{try{const result=funcs[op](...args);self.postMessage({id,result},result.data?[result.data.buffer]:[])}catch(error){self.postMessage({id,error:error.message})}};\n";
 const __vision=(()=>{
 // Dependency-free document Computer Vision. Coordinates are normalized [0,1].
 // The same routines run in a Web Worker or (as fallback) on the main thread.
@@ -604,38 +608,53 @@ function warpDocument({data,width,height},quad,maxSide=2600,format="original"){
   }
   return {data:out,width:w,height:h}
 }
+// Bump whenever Auto or Zwart-wit changes, so previews and exports of older
+// scans can be rebuilt from the stored unfiltered source.
+const FILTER_VERSION=3;
+function requiresRefilter(page){
+  return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;
+}
 function filterImage({data,width:w,height:h},mode){
   const out=new Uint8ClampedArray(data);if(mode==='color')return {data:out,width:w,height:h};
   const n=w*h,gray=new Uint8Array(n);
   for(let i=0,k=0;i<n;i++,k+=4)gray[i]=Math.round(data[k]*.299+data[k+1]*.587+data[k+2]*.114);
   if(mode==='gray'){for(let i=0,k=0;i<n;i++,k+=4)out[k]=out[k+1]=out[k+2]=gray[i];return {data:out,width:w,height:h}}
-  // Local background estimation from high luminance percentile in blocks.
-  // Interpolation prevents block seams and preserves small text and color.
-  const block=Math.max(16,Math.round(Math.max(w,h)/(mode==='bw'?32:24))),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
+  // Estimate the lighting over larger areas, not at individual characters
+  // or narrow printed bands. A high percentile deliberately ignores ink.
+  const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     hist.fill(0);let count=0;for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
-    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.83))
+    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.90))
   }
+  // Continuous, monotonic tone curve. The previous narrow curve mapped
+  // gray headers AND their dark text to black. Retain the full tonal range,
+  // keep antialiased letter edges thin, and never dilate ink into neighbors.
+  const bwCurve=new Uint8Array(1025);
+  if(mode==='bw')for(let j=0;j<=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));
   for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
     for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
       const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=i*4;
       if(mode==='bw'){
-        // White paper, black ink, and a continuous grayscale ramp for faint
-        // text/line edges. A hard threshold erased light-grey fine print.
-        const center=gray[i],near=(gray[x>0?i-1:i]+gray[x<w-1?i+1:i]+gray[y>0?i-w:i]+gray[y<h-1?i+w:i])/4;
-        const darkness=Math.max(0,local-center)+Math.max(0,near-center)*.42;
-        const relative=darkness/Math.max(65,local);
-        const ink=clamp((relative-.010)/.185,0,1);
-        const bw=Math.round(255*(1-Math.pow(ink,.78)));
+        const ratio=gray[i]/Math.max(65,local);
+        const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];
         out[k]=out[k+1]=out[k+2]=bw;
+      }else{
+        // A little more white on neutral paper highlights. Keep color in
+        // text, stamps, and photos; do not threshold faint gray print.
+        const factor=Math.min(2.4,249/Math.max(85,local));
+        const chroma=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2]);
+        const white=.55*clamp((gray[i]/Math.max(85,local)-.95)/.05,0,1)*clamp((30-chroma)/18,0,1);
+        for(let c=0;c<3;c++){
+          const value=clamp((data[k+c]*factor-128)*1.12+128);
+          out[k+c]=value+(255-value)*white;
+        }
       }
-      else {const factor=Math.min(2.4,245/Math.max(85,local));for(let c=0;c<3;c++)out[k+c]=clamp((data[k+c]*factor-128)*1.12+128)}
     }
   }
   return {data:out,width:w,height:h}
 }
 
-return {fullQuad,area,validQuad,detectDocument,homography,PAPER_MM,normalizePaper,paperDimensions,warpDocument,filterImage};
+return {fullQuad,area,validQuad,detectDocument,homography,PAPER_MM,normalizePaper,paperDimensions,warpDocument,FILTER_VERSION,requiresRefilter,filterImage};
 })();
 
 const __images=(()=>{
@@ -668,21 +687,31 @@ function runPixels(op,source,...extra){
     }catch{clearTimeout(timer);pending.delete(id);fallback()}
   });
 }
+const SOURCE_SIDE=4400;
+const MASTER_SIDE=2600;
 function canvas(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
-function drawScaled(source,maxSide=3000){const sw=source.videoWidth||source.naturalWidth||source.width,sh=source.videoHeight||source.naturalHeight||source.height;if(!sw||!sh)throw new Error('Geen geldig beeld.');const scale=Math.min(1,maxSide/Math.max(sw,sh)),c=canvas(sw*scale,sh*scale),ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,0,0,c.width,c.height);return c}
+function drawScaled(source,maxSide=3000,smoothing='medium'){const sw=source.videoWidth||source.naturalWidth||source.width,sh=source.videoHeight||source.naturalHeight||source.height;if(!sw||!sh)throw new Error('Geen geldig beeld.');const scale=Math.min(1,maxSide/Math.max(sw,sh)),c=canvas(sw*scale,sh*scale),ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=smoothing;ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,0,0,c.width,c.height);return c}
 function canvasBlob(c,quality=.95){return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Beeld kon niet worden opgeslagen.')),'image/jpeg',quality))}
 async function loadImage(blob){const url=URL.createObjectURL(blob),im=new Image();try{im.src=url;await im.decode();return im}catch{throw new Error('Deze afbeelding kan niet worden geopend. Kies een JPEG-, PNG- of ondersteunde fotobestandsindeling.')}finally{URL.revokeObjectURL(url)}}
-async function imageFromBlob(blob,maxSide=3000){return drawScaled(await loadImage(blob),maxSide)}
+async function imageFromBlob(blob,maxSide=SOURCE_SIDE){return drawScaled(await loadImage(blob),maxSide,'high')}
+// Retain an original JPEG when its decoded dimensions fit our memory limit.
+// Otherwise save the orientation-normalized high-resolution raster later.
+async function decodeSource(blob){
+  const decoded=await loadImage(blob),image=drawScaled(decoded,SOURCE_SIDE,'high');
+  const keep=blob.type==='image/jpeg'&&image.width===decoded.naturalWidth&&image.height===decoded.naturalHeight;
+  return {image,sourceBlob:keep?blob:null};
+}
 function pixels(c){return c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height)}
 function fromPixels(p){const c=canvas(p.width,p.height);c.getContext('2d').putImageData(new ImageData(p.data,p.width,p.height),0,0);return c}
-async function detect(source){return runPixels('detect',drawScaled(source,320))}
-async function crop(source,quad,format='a4'){return fromPixels(await runPixels('warp',source,quad,2600,format))}
+async function detect(source){return runPixels('detect',drawScaled(source,320,'low'))}
+async function crop(source,quad,format='a4',maxSide=MASTER_SIDE){return fromPixels(await runPixels('warp',source,quad,maxSide,format))}
 // Screen preview only. Full-size perspective correction remains available for saving.
-async function cropPreview(source,quad,format='a4'){const scaled=Math.max(source.width,source.height)<=1600?source:drawScaled(source,1600);return fromPixels(await runPixels('warp',scaled,quad,1280,format))}
+const PREVIEW_SIDE=1800;
+async function cropPreview(source,quad,format='a4'){const scaled=Math.max(source.width,source.height)<=2200?source:drawScaled(source,2200);return fromPixels(await runPixels('warp',scaled,quad,PREVIEW_SIDE,format))}
 async function filter(source,mode){if(mode==='color')return source;return fromPixels(await runPixels('filter',source,mode))}
 function rotate(source,turns=1){turns=((turns%4)+4)%4;if(!turns)return source;const c=canvas(turns%2?source.height:source.width,turns%2?source.width:source.height),ctx=c.getContext('2d');ctx.translate(c.width/2,c.height/2);ctx.rotate(turns*Math.PI/2);ctx.drawImage(source,-source.width/2,-source.height/2);return c}
 
-return {canvas,drawScaled,canvasBlob,loadImage,imageFromBlob,detect,crop,cropPreview,filter,rotate};
+return {SOURCE_SIDE,MASTER_SIDE,canvas,drawScaled,canvasBlob,loadImage,imageFromBlob,decodeSource,detect,crop,PREVIEW_SIDE,cropPreview,filter,rotate};
 })();
 
 const __storage=(()=>{
@@ -697,12 +726,12 @@ return {readDraft,saveDraft};
 })();
 
 const __pdf=(()=>{
-const {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled}=__images;
-const {normalizePaper,paperDimensions}=__vision;
+const {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled,SOURCE_SIDE,MASTER_SIDE}=__images;
+const {normalizePaper,paperDimensions,requiresRefilter}=__vision;
 // Minimal standards-compliant PDF 1.4 writer: JPEG XObjects, page tree and
 // exact byte offsets. No server, third-party CDN or PDF library required.
 const enc=new TextEncoder(),ascii=s=>enc.encode(s);
-const QUALITY={high:{size:2600,jpeg:.94},normal:{size:1750,jpeg:.84},small:{size:1150,jpeg:.67}};
+const QUALITY={high:{size:3508,jpeg:.96},normal:{size:1750,jpeg:.84},small:{size:1150,jpeg:.67}};
 function buildPdf(images,paper='a4'){
   if(!images.length)throw new Error('Geen pagina’s om te exporteren.');
   const chunks=[],offsets=[0];let length=0;
@@ -731,55 +760,90 @@ function buildPdf(images,paper='a4'){
   push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
   return new Blob(chunks,{type:'application/pdf'})
 }
-async function exportPdf(pages,quality,paper='scan',onProgress=()=>{}){
+function pdfResolution(width,height,format){
+  const mm=paperDimensions(format,width>height)||[width*297/Math.max(width,height),height*297/Math.max(width,height)];
+  return {width,height,dpi:Math.round(Math.min(width*25.4/mm[0],height*25.4/mm[1])),format};
+}
+function needsSourceRebuild(page,quality,format){
+  return quality==='high'||page.format!==format||requiresRefilter(page);
+}
+async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
   const options=QUALITY[quality]||QUALITY.normal,images=[];
   for(let i=0;i<pages.length;i++){
     onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
     let c;
     // Legacy pages and changed formats are rewarped from the original photo.
     // Never crop an already-filtered page or discard its faint details.
-    if(page.format!==format||(page.filter==='bw'&&page.filterVersion!==2)){
-      const source=await imageFromBlob(page.source,3000),base=await crop(source,page.points,format);
-      c=drawScaled(rotate(await filter(base,page.filter),page.turns||0),options.size);
+    if(needsSourceRebuild(page,quality,format)){
+      // High quality must use the original photo, not the already-compressed
+      // 2600-pixel intermediate. Rectify directly at the target resolution.
+      const source=await imageFromBlob(page.source,SOURCE_SIDE);
+      const base=await crop(source,page.points,format,quality==='high'?options.size:MASTER_SIDE);
+      c=rotate(await filter(base,page.filter),page.turns||0);
+      if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
     }else c=await imageFromBlob(page.image,options.size);
     const b=await canvasBlob(c,options.jpeg);images.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,format});
+    onPage(pdfResolution(c.width,c.height,format));
   }
   return buildPdf(images,'scan')
 }
 function safeName(name){return (name.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()||'Scan')+'.pdf'}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 
-return {QUALITY,buildPdf,exportPdf,safeName,downloadBlob};
+return {QUALITY,buildPdf,pdfResolution,needsSourceRebuild,exportPdf,safeName,downloadBlob};
 })();
 
 const __camera=(()=>{
-const {detect,drawScaled}=__images;
+const {detect,drawScaled,decodeSource,SOURCE_SIDE}=__images;
+// Ask for a higher-resolution 4:3 video fallback, never require it.
+// Live edge detection still only receives a 320-pixel image.
+const CAMERA_CONSTRAINTS={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880},aspectRatio:{ideal:4/3},frameRate:{ideal:24}}};
+function stillSettings(capabilities,maxSide=SOURCE_SIDE){
+  const w=Number(capabilities?.imageWidth?.max),h=Number(capabilities?.imageHeight?.max);
+  if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1)return undefined;
+  const scale=Math.min(1,maxSide/Math.max(w,h));
+  return {imageWidth:Math.round(w*scale),imageHeight:Math.round(h*scale)};
+}
+function captureTimeout(promise,ms){
+  let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Foto-opname duurde te lang')),ms)})]).finally(()=>clearTimeout(timer));
+}
+// A still photograph can have different framing or orientation than video.
+// Only reuse live corners if we actually use the video frame.
+async function chooseCapture(frame,quad,readStill){
+  if(readStill)try{
+    const still=await readStill();
+    if(still?.image&&still.image.width*still.image.height>=frame.width*frame.height){
+      return {image:still.image,quad:null,sourceBlob:still.sourceBlob||null};
+    }
+  }catch{}
+  return {image:frame,quad,sourceBlob:null};
+}
 // Owns the media stream and the low-resolution live detection loop.
 class CameraScanner {
-  constructor({video,overlay,status,onCapture,onTorch}){
-    Object.assign(this,{video,overlay,status,onCapture,onTorch});this.stream=null;this.active=false;this.auto=false;this.token=0;this.quad=null;this.quadAt=0;this.stableSince=0;this.torch=false
+  constructor({video,overlay,status,onCapture,onTorch,onCaptureStart}){
+    Object.assign(this,{video,overlay,status,onCapture,onTorch,onCaptureStart});this.stream=null;this.active=false;this.auto=false;this.token=0;this.quad=null;this.quadAt=0;this.stableSince=0;this.torch=false;this.capturing=false
   }
   async start(){
     this.stop();const token=++this.token;this.active=true;this.status('Camera wordt geopend…');
     if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error('Gebruik een HTTPS-verbinding en open de app in Chrome of Safari.');
-    const constraints={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}};
+    const constraints=CAMERA_CONSTRAINTS;
     let stream;
-    try{stream=await navigator.mediaDevices.getUserMedia(constraints)}catch(e){if(e.name==='OverconstrainedError')stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});else throw e}
+    try{stream=await navigator.mediaDevices.getUserMedia(constraints)}catch(e){if(e.name==='OverconstrainedError')stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});else throw e}
     if(token!==this.token||!this.active){stream.getTracks().forEach(t=>t.stop());return false}
     this.stream=stream;this.video.srcObject=stream;await this.video.play();
     if(token!==this.token||!this.active)return false;
     const track=stream.getVideoTracks()[0];this.onTorch(Boolean(track?.getCapabilities?.().torch));
     this.status('Zoek de randen van je document…');this.loop(token);return true
   }
-  stop(){this.active=false;this.token++;clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;this.quad=null;this.quadAt=0;this.stableSince=0;this.torch=false;this.onTorch(false);this.paint()}
+  stop(){this.active=false;this.capturing=false;this.token++;clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;this.quad=null;this.quadAt=0;this.stableSince=0;this.torch=false;this.onTorch(false);this.paint()}
   setAuto(auto){this.auto=auto;this.stableSince=0}
   async toggleTorch(){const track=this.stream?.getVideoTracks()[0];if(!track)return false;const next=!this.torch;await track.applyConstraints({advanced:[{torch:next}]});this.torch=next;return next}
   async loop(token){
-    if(!this.active||token!==this.token)return;
+    if(!this.active||token!==this.token||this.capturing)return;
     try{
       if(this.video.readyState>=2&&this.video.videoWidth){
         const result=await detect(this.video);
-        if(!this.active||token!==this.token)return;
+        if(!this.active||token!==this.token||this.capturing)return;
         const quad=result.quad,now=performance.now();
         if(quad&&result.confidence>=.62){
           const stable=this.quad&&quad.every((p,i)=>Math.hypot(p.x-this.quad[i].x,p.y-this.quad[i].y)<.022);
@@ -791,8 +855,8 @@ class CameraScanner {
           if(this.auto&&reliable&&stable&&sharp&&now-this.stableSince>1500){this.capture();return}
         }else{this.quad=null;this.quadAt=0;this.stableSince=0;this.paint();this.status('Zoek een duidelijke achtergrond en alle hoeken')}
       }
-    }catch{if(this.active&&token===this.token){this.status('Randdetectie niet beschikbaar · maak handmatig een foto');this.quad=null;this.paint()}}
-    if(this.active&&token===this.token)this.timer=setTimeout(()=>this.loop(token),120)
+    }catch{if(this.active&&token===this.token&&!this.capturing){this.status('Randdetectie niet beschikbaar · maak handmatig een foto');this.quad=null;this.paint()}}
+    if(this.active&&token===this.token&&!this.capturing)this.timer=setTimeout(()=>this.loop(token),120)
   }
   paint(){
     const c=this.overlay,r=c.getBoundingClientRect(),dpr=Math.min(globalThis.devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
@@ -802,11 +866,41 @@ class CameraScanner {
     ctx.beginPath();this.quad.forEach((p,i)=>{const x=ox+p.x*dw,y=oy+p.y*dh;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle='rgba(40,221,145,.13)';ctx.fill();ctx.strokeStyle='#42e29b';ctx.lineWidth=3*dpr;ctx.stroke();
     this.quad.forEach(p=>{ctx.beginPath();ctx.arc(ox+p.x*dw,oy+p.y*dh,4*dpr,0,Math.PI*2);ctx.fillStyle='#42e29b';ctx.fill()})
   }
-  capture(){if(!this.active||!this.video.videoWidth)return;const image=drawScaled(this.video,3000),quad=this.quad&&performance.now()-this.quadAt<850?this.quad.map(p=>({...p})):null;this.stop();this.onCapture(image,quad)}
+  async capture(){
+    if(!this.active||this.capturing||!this.video.videoWidth||!this.video.videoHeight)return;
+    const token=this.token;this.capturing=true;clearTimeout(this.timer);
+    this.onCaptureStart?.();this.status('Foto wordt genomen…');
+    try{
+      const frame=drawScaled(this.video,SOURCE_SIDE,'high');
+      const quad=this.quad&&performance.now()-this.quadAt<850?this.quad.map(p=>({...p})):null;
+      const track=this.stream?.getVideoTracks()[0];
+      const readStill=typeof globalThis.ImageCapture==='function'&&track?async()=>{
+        return captureTimeout((async()=>{
+          const camera=new globalThis.ImageCapture(track);
+          let settings;
+          try{settings=stillSettings(await camera.getPhotoCapabilities())}catch{}
+          if(token!==this.token||!this.active)throw new Error('Opname afgebroken');
+          let blob;try{blob=await (settings?camera.takePhoto(settings):camera.takePhoto())}catch{
+            if(token!==this.token||!this.active)throw new Error('Opname afgebroken');
+            blob=await camera.takePhoto();
+          }
+          if(token!==this.token||!this.active)throw new Error('Opname afgebroken');
+          return decodeSource(blob);
+        })(),2600);
+      }:null;
+      const result=await chooseCapture(frame,quad,readStill);
+      if(!this.active||token!==this.token)return;
+      this.stop();this.onCapture(result.image,result.quad,result.sourceBlob);
+    }catch(error){
+      if(this.active&&token===this.token){
+        this.capturing=false;this.status('Foto niet gelukt. Probeer opnieuw.');this.onCaptureStart?.(false);this.loop(token);
+      }
+    }
+  }
 }
 function cameraErrorMessage(error){switch(error?.name){case'NotAllowedError':case'PermissionDeniedError':return'Geen cameratoegang. Sta de camera toe in de browserinstellingen of kies een foto.';case'NotFoundError':return'Geen camera gevonden. Kies een foto of probeer een ander toestel.';case'NotReadableError':return'De camera is mogelijk in gebruik. Sluit andere camera-apps en probeer opnieuw.';default:return error?.message||'De camera kon niet worden geopend.'}}
 
-return {CameraScanner,cameraErrorMessage};
+return {CAMERA_CONSTRAINTS,stillSettings,chooseCapture,CameraScanner,cameraErrorMessage};
 })();
 
 const __crop_editor=(()=>{
@@ -841,8 +935,8 @@ function magnifierGeometry(w,h,corner){
 // canvas is mounted directly while its blob is prepared, no second rendering
 // canvas and no device-pixel-ratio calculation for the photo itself.
 class ImageViewer {
-  constructor(stage,raster,overlay=null){
-    Object.assign(this,{stage,raster,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
+  constructor(stage,raster,overlay=null,zoomLabel=null){
+    Object.assign(this,{stage,raster,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
     this.focusPoints=this.points;
     stage.style.touchAction='none';
     // Native TouchEvents cover Android browsers/PWAs; mouse/pen are separate.
@@ -858,11 +952,22 @@ class ImageViewer {
     stage.addEventListener('wheel',e=>{
       if(!this.rect)return;
       e.preventDefault();this.revision++;const pos=this.position(e);
-      this.zoomAt(this.zoom*Math.exp(-e.deltaY*.002),this.originalAt(pos),pos);
+      this.zoomAt(this.zoom*Math.exp(-e.deltaY*.002),this.originalAt(pos),pos);this.showZoom();
     },{passive:false});
     this.resize=new ResizeObserver(()=>this.scheduleDraw());this.resize.observe(stage);
   }
   get(){return this.points.map(p=>({...p}))}
+  showZoom(hold=false){
+    if(!this.zoomLabel)return;
+    clearTimeout(this.zoomTimer);
+    this.zoomLabel.textContent=Math.round(this.zoom*100)+'%';
+    this.zoomLabel.hidden=false;
+    if(!hold)this.zoomTimer=setTimeout(()=>this.hideZoom(),800);
+  }
+  hideZoom(){
+    clearTimeout(this.zoomTimer);this.zoomTimer=null;
+    if(this.zoomLabel)this.zoomLabel.hidden=true;
+  }
   releaseRaster(){
     if(this.url)URL.revokeObjectURL(this.url);this.url=null;
     this.raster.removeAttribute('src');this.raster.hidden=true;
@@ -872,7 +977,7 @@ class ImageViewer {
   set(image,points=fullQuad(),focused=false){
     // Reset geometry only for a new image. A selected filter does not reset
     // pinch/position if replaceImage() is used.
-    this.points=points.map(p=>({...p}));this.drag=null;this.pinch=null;this.pointers.clear();
+    this.hideZoom();this.points=points.map(p=>({...p}));this.drag=null;this.pinch=null;this.pointers.clear();
     this.focused=focused;this.focusPoints=this.get();this.zoom=1;this.pan={x:0,y:0};this.revision++;this.rect=null;
     this.replaceImage(image);
   }
@@ -896,11 +1001,11 @@ class ImageViewer {
       this.raster.onerror=()=>{if(generation===this.generation){this.raster.hidden=true;this.display=image;this.draw()}};
       this.raster.src=url;
     };
-    try{image.toBlob(commit,'image/jpeg',.94)}catch{
+    try{image.toBlob(commit,'image/jpeg',.98)}catch{
       // Direct canvas remains visible when an encoder is unavailable.
     }
   }
-  clear(){this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
+  clear(){this.hideZoom();this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
   position(e){const r=this.stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
   screen(p){return {x:this.rect.x+p.x*this.rect.w,y:this.rect.y+p.y*this.rect.h}}
   originalAt(p){return {x:(p.x-this.rect.x)/this.rect.w,y:(p.y-this.rect.y)/this.rect.h}}
@@ -918,7 +1023,7 @@ class ImageViewer {
   startPinch(){
     const pair=this.pair();this.drag=null;
     if(this.startPoints)this.points=this.startPoints;
-    this.pinch={distance:pair.distance,zoom:this.zoom,anchor:this.originalAt(pair.mid)};
+    this.pinch={distance:pair.distance,zoom:this.zoom,anchor:this.originalAt(pair.mid)};this.showZoom(true);
     this.scheduleDraw();
   }
   down(e){
@@ -934,7 +1039,7 @@ class ImageViewer {
     if(!this.pointers.has(e.pointerId)||!this.rect)return;
     const pos=this.position(e);this.pointers.set(e.pointerId,pos);e.preventDefault();
     if(this.pinch&&this.pointers.size===2){
-      const pair=this.pair();this.zoomAt(this.pinch.zoom*pair.distance/this.pinch.distance,this.pinch.anchor,pair.mid);return;
+      const pair=this.pair();this.zoomAt(this.pinch.zoom*pair.distance/this.pinch.distance,this.pinch.anchor,pair.mid);this.showZoom(true);return;
     }
     if(this.drag==='pan'){
       this.pan.x+=pos.x-this.last.x;this.pan.y+=pos.y-this.last.y;this.last=pos;this.scheduleDraw()
@@ -942,7 +1047,8 @@ class ImageViewer {
   }
   up(e){
     if(!this.pointers.delete(e.pointerId))return;
-    this.pinch=null;this.drag=null;this.startPoints=null;
+    const wasPinching=Boolean(this.pinch);this.pinch=null;this.drag=null;this.startPoints=null;
+    if(wasPinching)this.showZoom();
     if(this.pointers.size===1){this.drag='pan';this.last=this.pointers.values().next().value}
     if(!e.nativeTouch&&this.stage.hasPointerCapture?.(e.pointerId))this.stage.releasePointerCapture(e.pointerId);
     this.scheduleDraw();
@@ -1004,17 +1110,17 @@ return {cropViewport,magnifierGeometry,ImageViewer,CropEditor};
 (()=>{
 const {CameraScanner,cameraErrorMessage}=__camera;
 const {CropEditor,ImageViewer}=__crop_editor;
-const {fullQuad,normalizePaper}=__vision;
-const {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate}=__images;
+const {fullQuad,normalizePaper,FILTER_VERSION,requiresRefilter}=__vision;
+const {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate,PREVIEW_SIDE,SOURCE_SIDE,decodeSource}=__images;
 const {readDraft,saveDraft}=__storage;
-const {exportPdf,safeName,downloadBlob}=__pdf;
+const {exportPdf,safeName,downloadBlob,QUALITY}=__pdf;
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'a4'},editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.7';
+const APP_VERSION='0.1.9';
 let renameIndex=null;
-const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'));
-const viewer=new ImageViewer($('filterStage'),$('filterPreview'));
+const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
+const viewer=new ImageViewer($('filterStage'),$('filterPreview'),null,$('filterZoomValue'));
 function setCrop(image,points,focused=true){editor.set(image,points,focused)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -1065,7 +1171,7 @@ function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{conf
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
 async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
-const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCapture:(image,quad)=>beginImage(image,quad)});
+const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCaptureStart:(busy=true)=>{$('captureButton').disabled=busy},onCapture:(image,quad,sourceBlob)=>beginImage(image,quad,sourceBlob)});
 function setAuto(value){state.settings.auto=value;saveSettings();camera.setAuto(value);$('manualMode').setAttribute('aria-pressed',String(!value));$('autoMode').setAttribute('aria-pressed',String(value));$('autoSetting').checked=value}
 function openCamera(){clearEditor();show('camera');$('cameraPageNumber').textContent=String(state.pages.length+1);setAuto(state.settings.auto);startCamera()}
 async function startCamera(){
@@ -1078,16 +1184,16 @@ $('torchButton').onclick=async()=>{try{$('torchButton').setAttribute('aria-press
 new ResizeObserver(()=>camera.paint()).observe($('cameraStage'));
 function chooseFile(native=false){const input=$(native?'captureInput':'fileInput');input.value='';input.click()}
 for(const id of ['importButton','cameraImport','cameraGallery'])$(id).onclick=()=>chooseFile();$('nativeCamera').onclick=()=>chooseFile(true);
-for(const id of ['fileInput','captureInput'])$(id).addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;camera.stop();await task('Foto openen…',async()=>{const image=await imageFromBlob(file,3000);await prepareImage(image,null)});if(!state.editor&&state.screen==='camera')show('home')});
-async function beginImage(image,quad){
+for(const id of ['fileInput','captureInput'])$(id).addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;camera.stop();await task('Foto openen…',async()=>{const {image,sourceBlob}=await decodeSource(file);await prepareImage(image,null,sourceBlob)});if(!state.editor&&state.screen==='camera')show('home')});
+async function beginImage(image,quad,sourceBlob=null){
   // The photo and fresh live corners are already available. Show them
   // immediately instead of blocking on a duplicate detection or JPEG encode.
-  prepareImage(image,quad);
+  prepareImage(image,quad,sourceBlob);
 }
 const insetQuad=()=>[{x:.05,y:.05},{x:.95,y:.05},{x:.95,y:.95},{x:.05,y:.95}];
-function prepareImage(image,quad){
+function prepareImage(image,quad,sourceBlob=null){
   const points=quad||insetQuad();
-  state.editor={source:image,sourceBlob:null,points,base:null,baseBlob:null,previewBase:null,filter:state.settings.filter,format:state.settings.paper,turns:0,index:null,final:null,name:''};
+  state.editor={source:image,sourceBlob,points,base:null,baseBlob:null,previewBase:null,filter:state.settings.filter,format:state.settings.paper,turns:0,index:null,final:null,name:''};
   show('crop');syncPaper();setCrop(image,points,Boolean(quad));
   if(!quad)searchCorners();
 }
@@ -1106,9 +1212,9 @@ async function searchCorners(){
   finally{if(request===detectRequest){status.hidden=true;$('detectAgain').disabled=false}}
 }
 async function editPage(index){await task('Pagina openen…',async()=>{
-  const p=state.pages[index],source=await imageFromBlob(p.source),format=normalizePaper(p.format),legacy=p.format!==format;
-  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,1280);
-  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:legacy?null:p.base,previewBase,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',final:legacy||(p.filter==='bw'&&p.filterVersion!==2)?null:p.image};
+  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format;
+  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE);
+  state.editor={source,sourceBlob:p.source,points:p.points,base:null,baseBlob:legacy?null:p.base,previewBase,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',final:legacy||requiresRefilter(p)?null:p.image};
   show('filter');viewer.set(rotate(previewBase,state.editor.turns));syncPaper();syncFilters();await preview()
 })}
 function syncPaper(){if(!state.editor)return;$('cropPaper').value=state.editor.format;$('filterPaper').value=state.editor.format}
@@ -1143,10 +1249,10 @@ $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
 });
 $('editCrop').onclick=()=>{viewer.clear();show('crop');syncPaper();setCrop(state.editor.source,state.editor.points,true);$('cropStatus').hidden=true;$('detectAgain').disabled=false};
 $('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.final=null;syncFilters();await preview()})});
-$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;viewer.zoom=1;viewer.pan={x:0,y:0};await preview()});
+$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;viewer.zoom=1;viewer.pan={x:0,y:0};viewer.hideZoom();await preview()});
 $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
   const e=state.editor;
-  if(!e.sourceBlob)e.sourceBlob=await canvasBlob(e.source,.96);
+  if(!e.sourceBlob)e.sourceBlob=await canvasBlob(e.source,.98);
   if(!e.baseBlob){e.base=await crop(e.source,e.points,e.format);e.baseBlob=await canvasBlob(e.base,.96)}
   let image=e.final;
   if(!image){
@@ -1154,7 +1260,7 @@ $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
     image=await canvasBlob(rotate(await filter(base,e.filter),e.turns),.95);
   }
   const thumb=await canvasBlob(await imageFromBlob(image,260),.77);
-  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,base:e.baseBlob,image,thumb,filter:e.filter,filterVersion:2,format:e.format,name:e.name||'',turns:e.turns};
+  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,base:e.baseBlob,image,thumb,filter:e.filter,filterVersion:FILTER_VERSION,format:e.format,name:e.name||'',turns:e.turns};
   if(e.index===null)state.pages.push(p);else state.pages[e.index]=p;
   invalidatePdf();persist();clearEditor();show('home');message('Pagina opgeslagen')
 });
@@ -1176,7 +1282,17 @@ for(const el of document.querySelectorAll('input[name=quality],#exportPaper,#pdf
 function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,name:safeName($('pdfName').value)}}
 async function preparePdf(){
   const options=pdfOptions();if(state.pdf)return state.pdf;
-  const blob=await exportPdf(state.exportPages,options.quality,options.paper,(i,n)=>{$('busyText').textContent='PDF maken · '+i+' van '+n});
+  const resolutions=[];
+  const blob=await exportPdf(state.exportPages,options.quality,options.paper,(i,n)=>{$('busyText').textContent='PDF maken · '+i+' van '+n},info=>resolutions.push(info));
+  const dpis=resolutions.map(p=>p.dpi),min=Math.min(...dpis),max=Math.max(...dpis);
+  $('pdfResolution').textContent=resolutions.length===1
+    ?resolutions[0].width+' × '+resolutions[0].height+' px · '+min+' dpi'
+    :(min===max?min+' dpi':min+'–'+max+' dpi')+' · '+resolutions.length+' pagina’s';
+  const limited=options.quality==='high'&&resolutions.some(p=>Math.max(p.width,p.height)<QUALITY.high.size*.95);
+  $('pdfQualityNote').hidden=!limited;
+  if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
+    ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
+    :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
   state.pdf={blob,name:options.name};$('pdfResult').hidden=false;$('pdfResultText').textContent=options.name+' · '+(blob.size<1024*1024?Math.max(1,Math.round(blob.size/1024))+' kB':(blob.size/1024/1024).toFixed(1)+' MB');return state.pdf
 }
 $('downloadPdf').onclick=()=>task('PDF maken…',async()=>{const pdf=await preparePdf();downloadBlob(pdf.blob,pdf.name);message('PDF klaar om te bewaren')});

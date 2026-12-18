@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CAMERA_CONSTRAINTS,stillSettings,chooseCapture} from '../js/camera.js';
+import {SOURCE_SIDE,MASTER_SIDE} from '../js/images.js';
+import {fullQuad,warpDocument,FILTER_VERSION} from '../js/vision.js';
+import {QUALITY,pdfResolution,needsSourceRebuild} from '../js/pdf.js';
+
+test('Camera prefers a high-resolution rear-camera stream without requiring unsupported dimensions',()=>{
+  assert.equal(CAMERA_CONSTRAINTS.video.width.ideal,3840);
+  assert.equal(CAMERA_CONSTRAINTS.video.height.ideal,2880);
+  assert.equal(CAMERA_CONSTRAINTS.video.width.exact,undefined);
+  assert.equal(CAMERA_CONSTRAINTS.video.height.min,undefined);
+  assert.equal(CAMERA_CONSTRAINTS.video.facingMode.ideal,'environment');
+});
+test('Still capture requests native resolution up to the source memory budget',()=>{
+  assert.deepEqual(stillSettings({imageWidth:{max:4032},imageHeight:{max:3024}}),{imageWidth:4032,imageHeight:3024});
+  assert.deepEqual(stillSettings({imageWidth:{max:8000},imageHeight:{max:6000}}),{imageWidth:SOURCE_SIDE,imageHeight:SOURCE_SIDE*3/4});
+  assert.equal(stillSettings({}),undefined);
+});
+test('A higher-resolution still keeps its original JPEG and is redetected rather than inheriting video coordinates',async()=>{
+  const frame={width:1920,height:1080},quad=fullQuad(),image={width:3024,height:4032},jpeg=new Blob(['original'],{type:'image/jpeg'});
+  const selected=await chooseCapture(frame,quad,async()=>({image,sourceBlob:jpeg}));
+  assert.equal(selected.image,image);assert.equal(selected.sourceBlob,jpeg);assert.equal(selected.quad,null);
+  const same=await chooseCapture(frame,quad,async()=>({image:frame,sourceBlob:jpeg}));
+  assert.equal(same.sourceBlob,jpeg);assert.equal(same.quad,null);
+});
+test('Missing, failed or smaller native photo falls back to the already captured frame and its corners',async()=>{
+  const frame={width:1920,height:1080},quad=fullQuad();
+  for(const read of [null,async()=>{throw new Error('device unsupported')},async()=>({image:{width:640,height:480}})]){
+    const r=await chooseCapture(frame,quad,read);
+    assert.equal(r.image,frame);assert.equal(r.quad,quad);assert.equal(r.sourceBlob,null);
+  }
+});
+test('High always rebuilds from source instead of embedded preview or 2600px master',()=>{
+  const page={format:'a4',filter:'auto',filterVersion:FILTER_VERSION};
+  assert.ok(QUALITY.high.size>MASTER_SIDE);
+  assert.equal(needsSourceRebuild(page,'high','a4'),true);
+  assert.equal(needsSourceRebuild(page,'normal','a4'),false);
+  assert.equal(needsSourceRebuild(page,'normal','a5'),true);
+});
+test('High A4 reaches approximately 300 dpi when source permits, normal 150 dpi',()=>{
+  const width=2920,height=4000,data=new Uint8ClampedArray(width*height*4);
+  const input={width,height,data};
+  const normal=warpDocument(input,fullQuad(),QUALITY.normal.size,'a4');
+  const high=warpDocument(input,fullQuad(),QUALITY.high.size,'a4');
+  assert.equal(normal.height,1750);assert.equal(high.height,3508);
+  assert.equal(pdfResolution(normal.width,normal.height,'a4').dpi,150);
+  assert.equal(pdfResolution(high.width,high.height,'a4').dpi,300);
+  assert.ok(high.width*high.height>normal.width*normal.height*3.9);
+});
+test('Low-resolution old source is not artificially enlarged in high-quality output',()=>{
+  const width=1000,height=1410,data=new Uint8ClampedArray(width*height*4);
+  const input={width,height,data};
+  const normal=warpDocument(input,fullQuad(),QUALITY.normal.size,'a4');
+  const high=warpDocument(input,fullQuad(),QUALITY.high.size,'a4');
+  assert.equal(high.width,normal.width);assert.equal(high.height,normal.height);
+  assert.ok(pdfResolution(high.width,high.height,'a4').dpi<150);
+  assert.equal(pdfResolution(3508,2480,'a4').dpi,300);
+  assert.equal(pdfResolution(1000,2000,'original').dpi,171);
+});

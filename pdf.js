@@ -1,9 +1,9 @@
-import {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled} from './images.js';
-import {normalizePaper,paperDimensions} from './vision.js';
+import {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled,SOURCE_SIDE,MASTER_SIDE} from './images.js';
+import {normalizePaper,paperDimensions,requiresRefilter} from './vision.js';
 // Minimal standards-compliant PDF 1.4 writer: JPEG XObjects, page tree and
 // exact byte offsets. No server, third-party CDN or PDF library required.
 const enc=new TextEncoder(),ascii=s=>enc.encode(s);
-export const QUALITY={high:{size:2600,jpeg:.94},normal:{size:1750,jpeg:.84},small:{size:1150,jpeg:.67}};
+export const QUALITY={high:{size:3508,jpeg:.96},normal:{size:1750,jpeg:.84},small:{size:1150,jpeg:.67}};
 export function buildPdf(images,paper='a4'){
   if(!images.length)throw new Error('Geen pagina’s om te exporteren.');
   const chunks=[],offsets=[0];let length=0;
@@ -32,18 +32,30 @@ export function buildPdf(images,paper='a4'){
   push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
   return new Blob(chunks,{type:'application/pdf'})
 }
-export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{}){
+export function pdfResolution(width,height,format){
+  const mm=paperDimensions(format,width>height)||[width*297/Math.max(width,height),height*297/Math.max(width,height)];
+  return {width,height,dpi:Math.round(Math.min(width*25.4/mm[0],height*25.4/mm[1])),format};
+}
+export function needsSourceRebuild(page,quality,format){
+  return quality==='high'||page.format!==format||requiresRefilter(page);
+}
+export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
   const options=QUALITY[quality]||QUALITY.normal,images=[];
   for(let i=0;i<pages.length;i++){
     onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
     let c;
     // Legacy pages and changed formats are rewarped from the original photo.
     // Never crop an already-filtered page or discard its faint details.
-    if(page.format!==format||(page.filter==='bw'&&page.filterVersion!==2)){
-      const source=await imageFromBlob(page.source,3000),base=await crop(source,page.points,format);
-      c=drawScaled(rotate(await filter(base,page.filter),page.turns||0),options.size);
+    if(needsSourceRebuild(page,quality,format)){
+      // High quality must use the original photo, not the already-compressed
+      // 2600-pixel intermediate. Rectify directly at the target resolution.
+      const source=await imageFromBlob(page.source,SOURCE_SIDE);
+      const base=await crop(source,page.points,format,quality==='high'?options.size:MASTER_SIDE);
+      c=rotate(await filter(base,page.filter),page.turns||0);
+      if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
     }else c=await imageFromBlob(page.image,options.size);
     const b=await canvasBlob(c,options.jpeg);images.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,format});
+    onPage(pdfResolution(c.width,c.height,format));
   }
   return buildPdf(images,'scan')
 }

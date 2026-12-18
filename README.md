@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.7
+# Sumpel Scanner — versie 0.1.9
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -40,7 +40,9 @@ cameratoegang: gebruik HTTPS via hosting.
 2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
    scherp herkend document wordt vanzelf opgenomen.
 3. Controleer de hoeken. Het uitsnijkader vergroot het gevonden document, maar
-   de oorspronkelijke foto blijft intact. Het uitsnijdscherm vult het hele
+   de oorspronkelijke foto blijft intact. Het zoompercentage verschijnt tijdens
+   het knijpen bovenaan beide voorbeeldschermen (100% is de startweergave).
+   Het uitsnijdscherm vult het hele
    appvenster. Knijp met twee vingers om in en uit te zoomen en sleep buiten
    een hoek om de foto te verschuiven. De grotere loep vergroot 8× tijdens
    het slepen. Uitzoomen toont de hele bronfoto zonder de uitsnijhoeken te
@@ -54,7 +56,11 @@ cameratoegang: gebruik HTTPS via hosting.
    de paginanaam om deze te wijzigen.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
    **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
-   en formaat (standaard Zoals gescand). De PDF krijgt exacte ISO-pagina-afmetingen
+   en formaat (standaard Zoals gescand). Hoog verwerkt de bronfoto rechtstreeks
+   voor maximaal circa 300 dpi op A4; Normaal maximaal circa 150 dpi en Compact
+   circa 100 dpi. De werkelijke resolutie (pixels en dpi) staat na exporteren op
+   het scherm. Bij een kleine bron worden geen pixels kunstmatig toegevoegd.
+   De PDF krijgt exacte ISO-pagina-afmetingen
    en de gecorrigeerde scan vult het blad zonder kunstmatige witte marge.
 7. Indien jouw browser bestanden kan delen, kun je ook **Delen** gebruiken:
    bij een nog niet gegenereerde PDF maakt de eerste tik het bestand aan; een
@@ -117,8 +123,9 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - Het huidige concept wordt lokaal bewaard in de browser, zolang IndexedDB en
   browseropslag beschikbaar blijven. Dit is **geen** permanente back-up; wis je
   sitegegevens of gaat browseropslag verloren, dan kunnen de scans verdwijnen.
-- Maximumafmetingen: 3000 pixels lange zijde voor de ingelezen bron,
-  2600 pixels voor de gecorrigeerde scan. Camerakwaliteit hangt bovendien af van
+- Maximumafmetingen: 4400 pixels lange zijde voor de ingelezen bron,
+  2600 pixels voor de gecorrigeerde werkversie en 3508 pixels lange zijde
+  voor een hoogwaardige PDF rechtstreeks uit de bron. Camerakwaliteit hangt bovendien af van
   de browser en het toestel. PDF-export heeft drie resolutie-/compressieprofielen.
 - Randdetectie en automatische opname zijn heuristisch. Witte bladen op een witte
   tafel, schaduwen, gevouwen documenten en weinig contrast kunnen onjuiste of
@@ -127,13 +134,56 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 36 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 46 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.9
+
+- De camera vraagt een videostream aan tot de gewenste 3840 × 2880 pixels
+  (niet verplicht; het toestel bepaalt de werkelijke resolutie).
+  Waar mogelijk neemt ImageCapture een echte foto op in hoge resolutie.
+  Als dit mislukt, te lang duurt of minder pixels oplevert, wordt het
+  reeds opgenomen videoframe gebruikt. Bij een echte foto worden de oorspronkelijke
+  randen opnieuw herkend, omdat de beeldhoek of oriëntatie kan verschillen.
+- Foto's worden tot 4400 pixels lange zijde bewaard. Een geschikte originele
+  JPEG blijft behouden zonder extra JPEG-compressie. De live detectie blijft
+  werken met slechts 320 pixels en het snelle bewerkingsvoorbeeld met 1800.
+- Hoog exporteert rechtstreeks vanuit de bron en rechtzetten tot 3508 pixels
+  (circa 300 dpi op A4), niet vanuit de eerder opgeslagen werkversie.
+  Normaal blijft op maximaal 1750 pixels en Compact op 1150 pixels.
+  De bron wordt niet kunstmatig opgeblazen. Na export verschijnen de werkelijke
+  pixelafmetingen en dpi, plus een waarschuwing bij onvoldoende bronresolutie.
+- Test met dezelfde synthetische bron: een PDF van 1237 × 1750 px (150 dpi)
+  en een PDF van 2480 × 3508 px (300 dpi), beide exact A4. De kleine letters
+  zijn zichtbaar scherper bij Hoog. Een oude bron van 1400 pixels levert
+  geen extra resolutie op. Alle 46 automatische tests zijn geslaagd.
+- Hogeresolutie-opname is afhankelijk van browser en camera; dit is nog niet
+  op een echte Android-telefoon getest. Hoge kwaliteit kan meer tijd en
+  opslag vragen. Gebruik een nieuwe opname om deze verbetering te testen.
+
+## Wijzigingen 0.1.8
+
+- Zwart-wit gebruikt een zachtere, continue contrastcurve in plaats van het
+  dichtdrukken van middengrijze tonen. Grijze tabelkoppen blijven grijs, donkere
+  tekst blijft herkenbaar en fijne letters/lijntjes worden niet extra verdikt.
+  De ruimere achtergrondschatting beperkt het ophelderen van gedrukte vlakken.
+- Auto maakt lichte, weinig verzadigde papierzones iets witter zonder
+  stempels en duidelijke kleuren te neutraliseren.
+- Zoompercentage bovenaan beide voorbeeldschermen tijdens het pinchen,
+  en gedurende 800 ms na loslaten; 100% is de oorspronkelijke startweergave.
+- Voorbeeld van gecorrigeerde pagina maximaal 1800 in plaats van 1280 pixels;
+  hogere JPEG-kwaliteit voor de lokale schermweergave. Exportresoluties blijven
+  gelijk. De originele bron wordt nog steeds bewaard.
+- Oudere Auto- en Zwart-wit-scans worden opnieuw gefilterd bij bewerken en
+  opslaan of bij PDF-export. Geen cloud-AI of OCR toegevoegd.
+- 39 automatische tests geslaagd; de nieuwe filters zijn bovendien visueel
+  vergeleken op een synthetisch formulier met grijze tabelkop en schaduw.
+  Cameraprestaties en scherpte op een werkelijk toestel moeten nog getest worden.
 
 ## Wijzigingen 0.1.7
 
