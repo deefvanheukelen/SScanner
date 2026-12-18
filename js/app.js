@@ -2,12 +2,13 @@ import {CameraScanner,cameraErrorMessage} from './camera.js';
 import {CropEditor,PageSwipeViewer} from './crop-editor.js';
 import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter} from './vision.js';
 import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
-import {readDraft,saveDraft} from './storage.js';
+import {readDocuments,readDocument,saveDocument,deleteStoredDocument,documentSummary} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
-const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
-const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
-let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.16';
+const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
+const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
+let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
+const APP_VERSION='0.1.17';
+const pendingDocuments=new Map(),storedDocuments=new Set();
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
 const previewCache=new Map(),previewJobs=new Map();
 let preloadTimer=null;
@@ -31,21 +32,136 @@ async function task(label,fn){if(working)return;busy(label);try{await fn()}catch
 function show(name){
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
-  $('screenTitle').textContent=titles[name];$('appVersion').hidden=name!=='home';$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
-  window.scrollTo(0,0);if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
+  const main=name==='documents';
+  $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
+  window.scrollTo(0,0);if(main)renderDocuments();if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
-function persist(){if(!storageAvailable)return Promise.resolve(false);return saveDraft({name:state.name,pages:state.pages}).then(()=>true).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})}
+function storageFailed(error){
+  console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
+}
+function updateDocumentSummary(doc){
+  const summary=documentSummary(doc);
+  state.documents=[summary,...state.documents.filter(item=>item.id!==summary.id)];
+}
+function saveDocumentSnapshot(doc){
+  // The pending snapshot is also available if writing fails, so a user can
+  // still export the document from this session rather than losing it.
+  const snapshot={...doc,pages:doc.pages.slice(),updatedAt:Date.now()};
+  updateDocumentSummary(snapshot);pendingDocuments.set(snapshot.id,snapshot);
+  if(!storageAvailable)return Promise.resolve(false);
+  return saveDocument(snapshot).then(()=>{
+    storedDocuments.add(snapshot.id);
+    if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
+    return true
+  }).catch(error=>{storageFailed(error);message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
+}
+function persist(){
+  if(!state.activeId)return Promise.resolve(false);
+  // A new document that was neither named nor scanned is not kept.
+  if(!state.name.trim()&&!state.pages.length&&!state.documents.some(d=>d.id===state.activeId))return Promise.resolve(true);
+  return saveDocumentSnapshot({id:state.activeId,name:state.name,pages:state.pages})
+}
+function compatiblePages(pages){
+  return (Array.isArray(pages)?pages:[]).filter(p=>p&&p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))
+}
+function documentName(doc){return doc.name?.trim()||'Nieuw document'}
+function releasePageThumbs(){thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren()}
+function releaseDocumentThumbs(){documentThumbUrls.forEach(u=>URL.revokeObjectURL(u));documentThumbUrls=[];$('documentList').replaceChildren()}
+function documentCount(n){return n===1?'1 document':n+' documenten'}
+function renderDocuments(){
+  const list=$('documentList');releaseDocumentThumbs();
+  $('documentCount').textContent=documentCount(state.documents.length);
+  $('documentsEmpty').hidden=state.documents.length>0;
+  $('documentsStorageWarning').hidden=storageAvailable;
+  [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
+    const card=document.createElement('article');card.className='document-card';
+    const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',documentName(doc)+' openen');
+    if(doc.thumb instanceof Blob){
+      const img=document.createElement('img');img.className='page-thumb';img.alt='';img.src=URL.createObjectURL(doc.thumb);documentThumbUrls.push(img.src);thumb.append(img)
+    }else{
+      const placeholder=document.createElement('span');placeholder.className='document-placeholder';placeholder.append(icon('document'));thumb.append(placeholder)
+    }
+    thumb.addEventListener('click',()=>openSavedDocument(doc.id));
+    const details=document.createElement('div');details.className='page-info';
+    const open=document.createElement('button');open.className='document-open';open.type='button';open.setAttribute('aria-label',documentName(doc)+' openen');
+    const title=document.createElement('h3');title.textContent=documentName(doc);
+    const sub=document.createElement('p');sub.textContent=plural(doc.pageCount);open.append(title,sub);open.addEventListener('click',()=>openSavedDocument(doc.id));
+    const actions=document.createElement('div');actions.className='page-buttons';
+    actions.append(pageButton(documentName(doc)+' hernoemen','edit',()=>renameSavedDocument(doc.id)),pageButton(documentName(doc)+' exporteren als PDF','pdf',()=>exportSavedDocument(doc.id),!doc.pageCount,'pdf-action'),pageButton(documentName(doc)+' verwijderen','trash',()=>removeSavedDocument(doc.id),false,'delete'));
+    details.append(open,actions);card.append(thumb,details);list.append(card)
+  })
+}
+async function loadSavedDocument(id){
+  const doc=pendingDocuments.get(id)||await readDocument(id);
+  if(!doc)throw new Error('Document kon niet worden geopend.');
+  return {...doc,pages:Array.isArray(doc.pages)?doc.pages:[]}
+}
+function openDocument(doc){
+  clearEditor();previewCache.clear();previewJobs.clear();releaseDocumentThumbs();
+  state.activeId=doc.id;state.name=doc.name||'';state.pages=compatiblePages(doc.pages);
+  invalidatePdf();state.exportPages=[];show('home')
+}
+function openSavedDocument(id){
+  return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
+}
+function newDocument(){
+  if(working)return;
+  openDocument({id:crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2),name:'',pages:[]})
+}
+function returnToDocuments(){
+  clearEditor();previewCache.clear();previewJobs.clear();releasePageThumbs();
+  state.activeId=null;state.name='';state.pages=[];state.exportPages=[];invalidatePdf();show('documents')
+}
+function renameSavedDocument(id){
+  if(working)return;
+  const doc=state.documents.find(d=>d.id===id);if(!doc)return;
+  renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
+}
+function closeRenameDocument(){$('renameDocumentDialog').close();renameDocumentId=null}
+$('closeRenameDocument').onclick=$('cancelRenameDocument').onclick=closeRenameDocument;
+$('renameDocumentDialog').addEventListener('cancel',()=>{renameDocumentId=null});
+$('renameDocumentForm').addEventListener('submit',ev=>{
+  ev.preventDefault();const id=renameDocumentId,name=$('renameDocumentName').value.trim().slice(0,120);
+  if(!id||!name||working)return;
+  closeRenameDocument();
+  return task('Naam opslaan…',async()=>{
+    const doc=await loadSavedDocument(id);
+    const saved=await saveDocumentSnapshot({...doc,name});
+    renderDocuments();message(saved?'Naam gewijzigd':'Naam gewijzigd · niet lokaal bewaard')
+  })
+});
+async function removeSavedDocument(id){
+  if(working)return;
+  const doc=state.documents.find(d=>d.id===id);if(!doc)return;
+  if(!await confirm('Document verwijderen?','Wil je “'+documentName(doc)+'”, inclusief '+plural(doc.pageCount)+', verwijderen?'))return;
+  return task('Document verwijderen…',async()=>{
+    // If this document was saved to IndexedDB, delete it there before removing
+    // it from the list. A storage error must not silently hide saved data.
+    if(storageAvailable||storedDocuments.has(id)){
+      try{await deleteStoredDocument(id)}catch(error){storageFailed(error);throw new Error('Document kon niet worden verwijderd.')}
+    }
+    pendingDocuments.delete(id);storedDocuments.delete(id);
+    state.documents=state.documents.filter(d=>d.id!==id);renderDocuments();message('Document verwijderd')
+  })
+}
+function exportSavedDocument(id){
+  return task('Document openen…',async()=>{
+    const doc=await loadSavedDocument(id),pages=compatiblePages(doc.pages);if(!pages.length)throw new Error('Geen leesbare pagina’s om te exporteren.');
+    releaseDocumentThumbs();startExport(pages,null,{name:doc.name,returnTo:'documents'})
+  })
+}
+$('newDocument').onclick=newDocument;
 function readSettings(){try{const s=JSON.parse(localStorage.getItem('sumpel-scan-settings')||'{}');state.settings={auto:s.auto===true,filter:filterNames[s.filter]?s.filter:'auto',paper:normalizePaper(s.paperAfterCrop??(s.paper&&s.paper!=='a4'?s.paper:'original'),'original')}}catch{}}
 function saveSettings(){try{localStorage.setItem('sumpel-scan-settings',JSON.stringify({...state.settings,paperAfterCrop:state.settings.paper}))}catch{}}
 function clearPreview(){clearTimeout(preloadTimer);viewer.clear();$('filterPageNumber').hidden=true}
 function clearEditor(){detectRequest++;state.editor=null;clearPreview();editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false}
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+name);s.append(u);return s}
-function pageButton(label,ico,fn,disabled=false,cls=''){const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;b.className=cls;b.append(icon(ico));b.addEventListener('click',fn);return b}
+function pageButton(label,ico,fn,disabled=false,cls=''){const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;b.className=cls;b.append(icon(ico));b.addEventListener('click',()=>{if(!working&&!disabled)return fn()});return b}
 function pageName(p,i){return p.name?.trim()||'Pagina '+(i+1)}
 function paperName(format){return normalizePaper(format)==='original'?'Origineel':normalizePaper(format).toUpperCase()}
 function renderHome(){
   $('documentName').value=state.name;$('pageCount').textContent=plural(state.pages.length);$('exportButton').hidden=state.pages.length<2;$('exportButton').disabled=state.pages.length<2;$('emptyState').hidden=state.pages.length>0;
-  thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren();
+  releasePageThumbs();
   state.pages.forEach((p,i)=>{
     const card=document.createElement('article');card.className='page-card';
     const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',pageName(p,i)+' bewerken');thumb.title='Pagina bewerken';
@@ -275,18 +391,24 @@ function cancelCrop(){
   clearEditor();show('home');
 }
 $('cancelCrop').onclick=cancelCrop;$('cancelFilter').onclick=abandon;
-$('backButton').onclick=()=>{if(working)return;if(state.screen==='crop')cancelCrop();else if(state.screen==='filter')abandon();else show('home')};
+$('backButton').onclick=()=>{
+  if(working)return;
+  if(state.screen==='crop')cancelCrop();
+  else if(state.screen==='filter')abandon();
+  else if(state.screen==='home'||(state.screen==='export'&&state.exportReturn==='documents'))returnToDocuments();
+  else if(state.screen!=='documents'){state.exportPages=[];invalidatePdf();show('home')}
+};
 $('documentName').addEventListener('input',()=>{state.name=$('documentName').value;invalidatePdf();persist()});
-function startExport(pages,index=null){
-  if(!pages.length||working)return;
-  state.exportPages=pages.slice();show('export');
-  const docName=state.name.trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
+function startExport(pages,index=null,{name=state.name,returnTo='home'}={}){
+  if(!pages.length)return;
+  state.exportReturn=returnTo;state.exportPages=pages.slice();show('export');
+  const docName=(name||'').trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=label;$('exportPageCount').textContent=plural(pages.length);
   $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';invalidatePdf();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
-$('exportButton').onclick=()=>startExport(state.pages);
+$('exportButton').onclick=()=>{if(!working)startExport(state.pages)};
 for(const el of document.querySelectorAll('input[name=quality],#exportPaper,#pdfName'))el.addEventListener('input',invalidatePdf);
 function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,name:safeName($('pdfName').value)}}
 async function preparePdf(){
@@ -318,7 +440,6 @@ $('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('def
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
-$('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;previewCache.clear();state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
 const displayModes=['fullscreen','standalone','minimal-ui'].map(mode=>matchMedia('(display-mode: '+mode+')'));
 let installConfirmed=false;
 function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
@@ -348,9 +469,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.scre
 window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
-  readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
-  try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
-  renderHome();$('scanButton').disabled=false;$('importButton').disabled=false;
+  readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;
+  try{
+    state.documents=await Promise.race([readDocuments(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),5000))]);
+    for(const doc of state.documents)storedDocuments.add(doc.id)
+  }catch(error){storageFailed(error)}
+  show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }

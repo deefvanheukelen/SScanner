@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.16
+# Sumpel Scanner — versie 0.1.17
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -16,8 +16,8 @@ duidelijke schermen en eenvoudige bediening. Het app-pictogram en logo in de app
    wanneer de browser erom vraagt.
 5. Tik op **App installeren** op het startscherm. Als Chrome een installatievenster
    aanbiedt, bevestig je dit. Zo niet, volg de instructies voor het browsermenu.
-   Open de app daarna via het app-icoon. Het manifest vraagt om minimal-ui in plaats van fullscreen, zodat de browser
-   en Android hun navigatie kunnen tonen. Sluit en heropen een oudere installatie
+   Open de app daarna via het app-icoon. Het manifest vraagt om standalone (geen browserbalk, niet fullscreen).
+   Android en de browser bepalen de zichtbaarheid van de systeemnavigatie. Sluit en heropen een oudere installatie
    om de gewijzigde manifestgegevens te ontvangen. Als de oude weergave of het
    oude pictogram behouden blijft, kan opnieuw installeren nodig zijn. Exporteer
    belangrijke scans vooraf; wis geen browsergegevens.
@@ -35,7 +35,9 @@ cameratoegang: gebruik HTTPS via hosting.
 
 ## Testen op je smartphone
 
-1. Tik **Scannen**. De camera opent direct.
+1. Open op het hoofdscherm een bestaand document of tik **Nieuw document**.
+   In het paginaoverzicht kun je de naam wijzigen, foto’s kiezen en pagina’s
+   toevoegen. Tik **Scannen**. De camera opent direct.
    Houd een blad op een contrasterende achtergrond met
    alle vier de hoeken in beeld. De camera toont geen uitsnijkader; de
    interne randdetectie blijft actief voor automatische opname.
@@ -104,7 +106,7 @@ van het toestel gebruiken als live cameratoegang niet lukt.
 | js/vision.js | Herbruikbare beeldalgoritmes, zuivere JavaScript-functies |
 | js/vision-worker.js | Achtergrondthread voor zware beeldverwerking |
 | js/images.js | Canvas, beelddecodering, JPEG, rotatie en worker-client |
-| js/storage.js | Lokale conceptopslag met IndexedDB |
+| js/storage.js | Lokale documentenopslag met IndexedDB en migratie van oude concepten |
 | js/pdf.js | Multipagina-PDF-export, JPEG-compressie en bestandsnaam |
 | manifest.webmanifest | PWA-metadata |
 | sw.js | Service worker voor offline gebruik |
@@ -137,9 +139,12 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 
 - Camerabeelden, originele foto's, uitgesneden pagina's en PDF's worden uitsluitend
   op het toestel verwerkt. Geen upload of externe OCR.
-- Het huidige concept wordt lokaal bewaard in de browser, zolang IndexedDB en
-  browseropslag beschikbaar blijven. Dit is **geen** permanente back-up; wis je
-  sitegegevens of gaat browseropslag verloren, dan kunnen de scans verdwijnen.
+- Documenten worden onafhankelijk lokaal bewaard in de browser, zolang IndexedDB
+  en browseropslag beschikbaar blijven. Het hoofdscherm leest alleen kleine
+  documentgegevens en miniaturen; de originele beelden worden bij het openen
+  ingelezen. Dit is **geen** permanente back-up; wis je sitegegevens of gaat
+  browseropslag verloren, dan kunnen de scans verdwijnen. Exporteer belangrijke
+  documenten als PDF voordat je de app verwijdert of browsergegevens wist.
 - Maximumafmetingen: 4400 pixels lange zijde voor de ingelezen bron,
   1800 pixels voor de gecorrigeerde schermpreview en 3508 pixels lange zijde
   voor een hoogwaardige PDF rechtstreeks uit de bron. Nieuwe pagina’s bewaren
@@ -153,13 +158,33 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 68 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 72 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.17
+
+- Het hoofdscherm is het documentenoverzicht met miniatuur, documentnaam,
+  aantal pagina’s en acties voor hernoemen, PDF-export en verwijderen.
+- **Nieuw document** opent het bestaande paginaoverzicht; een bestaand
+  document openen toont de bijbehorende pagina’s. De terugknop gaat naar
+  Documenten. Een naamloos document zonder pagina’s wordt niet bewaard.
+- Het oude, enkele concept wordt eenmalig als onafhankelijk document
+  gemigreerd in één IndexedDB-transactie. Elke daarna toegevoegde scan
+  behoort alleen tot het actieve document; documenten worden niet overschreven
+  bij het starten van een nieuw document.
+- Documenten blijven lokaal op het toestel. Verwijderen vraagt bevestiging en
+  verwijdert uitsluitend het gekozen document.
+- **Nieuw document** is verwijderd uit Instellingen.
+- Het manifest gebruikt standalone zonder browserbalk (niet fullscreen).
+  Bij een oude installatie kan de vorige schermmodus behouden blijven totdat
+  de browser de manifest-update verwerkt.
+- 72 tests, waaronder gemigreerde documenten, afzonderlijke opslag,
+  hernoemen, directe export, verwijderen en herstart met meerdere documenten.
 
 ## Wijzigingen 0.1.16
 

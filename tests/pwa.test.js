@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const read=name=>readFile(new URL(name,root),'utf8');
-test('PWA manifest requests minimal-ui rather than immersive fullscreen, scoped to the GitHub project and caches the application shell',async()=>{
+test('PWA manifest requests standalone without browser title bar or immersive fullscreen, scoped to the GitHub project and caches the application shell',async()=>{
   const manifest=JSON.parse(await read('manifest.webmanifest'));
   const html=await read('index.html'),sw=await read('sw.js'),app=await read('js/app.js');
   const pkg=JSON.parse(await read('package.json'));
-  assert.equal(manifest.display,'minimal-ui');
+  assert.equal(manifest.display,'standalone');
   assert.ok(!manifest.display_override.includes('fullscreen'));
   assert.match(html,/viewport-fit=auto/);
-  assert.ok(manifest.display_override.includes('minimal-ui'));
+  assert.ok(manifest.display_override.includes('standalone'));
   assert.equal(manifest.id,'./');assert.equal(manifest.start_url,'./index.html');assert.equal(manifest.scope,'./');
   for(const size of [192,512]){
     const icon=manifest.icons.find(icon=>icon.sizes===size+'x'+size);
@@ -27,6 +27,8 @@ test('PWA manifest requests minimal-ui rather than immersive fullscreen, scoped 
   assert.match(html,/\.brand-mark img\{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain\}/);
   assert.match(html,/<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"\/><\/symbol>/);
   assert.ok(!html.includes('id="renameDialog"'));
+  assert.ok(!html.includes('id="clearDocument"'));
+  for(const id of ['documentsScreen','documentList','newDocument','documentCount','renameDocumentDialog'])assert.ok(html.includes('id="'+id+'"'));
   assert.ok(!html.includes('Alle beeldverwerking gebeurt lokaal.'));
   assert.ok(html.includes('class="small-text app-settings-version">Sumpel Scanner v'+pkg.version));
   assert.ok(html.includes('.app-settings-version{text-align:center}'));

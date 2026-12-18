@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const scripts=[...html.matchAll(/<script id="(sumpel-(?:bootstrap|runtime))">([\s\S]*?)<\/script>/g)];
 const markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
-function browser(draft=null,settings=null){
+function browser(draft=null,settings=null,database=null){
   const nodes=new Map(),docListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
   function element(id=''){
     const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],classList:{add(){}},
@@ -33,11 +33,22 @@ function browser(draft=null,settings=null){
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
   const doc={documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
   const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
-  if(draft)context.indexedDB={open(){
-    const req={result:{transaction(){const tx={objectStore(){return {
-      get(){const r={result:draft};queueMicrotask(()=>r.onsuccess());return r},
-      put(value){writes.push(value);queueMicrotask(()=>tx.oncomplete?.())}
-    }}};return tx}}};
+  // Key-aware IndexedDB mock: requests run asynchronously and transaction
+  // completion happens only after all request callbacks have scheduled writes.
+  // A shared map also supports a real simulated close/reopen.
+  const data=database||new Map(draft?[['current',structuredClone(draft)]]:[]);
+  context.indexedDB={open(){
+    const req={result:{transaction(){
+      let pending=0,finished=false;
+      const tx={objectStore(){return {
+        get(key){const r={};schedule(()=>{r.result=structuredClone(data.get(key));r.onsuccess?.()});return r},
+        put(value,key){const copy=structuredClone(value);schedule(()=>{data.set(key,copy);if(key.startsWith('document:'))writes.push(copy)})},
+        delete(key){schedule(()=>data.delete(key))}
+      }},abort(){finished=true;tx.onabort?.()}};
+      function check(){if(!pending&&!finished){finished=true;tx.oncomplete?.()}}
+      function schedule(fn){pending++;queueMicrotask(()=>{if(finished)return;fn();pending--;queueMicrotask(check)})}
+      queueMicrotask(check);return tx
+    }}};
     queueMicrotask(()=>req.onsuccess());return req
   }};
   context.window=context;
@@ -45,11 +56,16 @@ function browser(draft=null,settings=null){
     const video=nodes.get('video');Object.assign(video,{videoWidth:width,videoHeight:height,readyState:1,play:async()=>{}});
     context.navigator.mediaDevices={getUserMedia:async()=>{const track={stop(){},getCapabilities(){return {}}};return {getTracks:()=>[track],getVideoTracks:()=>[track]}}};
   }
-  return {context:vm.createContext(context),nodes,docListeners,savedSettings,enableCamera,pixelReads,encodes,writes};
+  return {context:vm.createContext(context),nodes,docListeners,savedSettings,enableCamera,pixelReads,encodes,writes,data};
 }
-async function boot(b){
+async function boot(b,{open=true}={}){
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(b.context);
   await new Promise(resolve=>setImmediate(resolve));
+  if(open){
+    assert.equal(b.nodes.get('documentsScreen').hidden,false);
+    const card=b.nodes.get('documentList').children[0];
+    if(card)await card.children[0].listeners.click();else b.nodes.get('newDocument').onclick();
+  }
   return b;
 }
 test('The actual distributed HTML starts with no external JavaScript files available',async()=>{
@@ -60,13 +76,17 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.16');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.17');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
   assert.equal(nodes.get('menuButton').disabled,false);
+  assert.equal(nodes.get('documentsScreen').hidden,false);
+  assert.equal(nodes.get('homeScreen').hidden,true);
+  assert.equal(nodes.get('newDocument').disabled,false);
   // Settings opens and importing triggers the actual file input.
-  nodes.get('menuButton').onclick();assert.equal(nodes.get('settingsDialog').open,true);
+  nodes.get('menuButton').onclick();assert.equal(nodes.get('settingsDialog').open,true);nodes.get('closeSettings').onclick();
+  nodes.get('newDocument').onclick();
   nodes.get('importButton').onclick();assert.equal(nodes.get('fileInput').clicked,true);
   // Scannen opens the camera directly, without a mode menu.
   assert.equal(nodes.get('cameraScreen').hidden,true);
@@ -90,7 +110,8 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.16');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.17');
+  await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
   const cards=nodes.get('pageList').children;
@@ -226,7 +247,7 @@ test('Distributed HTML swipes from page 3 to 4 and back, without changing edited
   const q=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
   const pages=Array.from({length:5},(_,i)=>{const blob=new Blob(['page'+i],{type:'image/jpeg'});return {id:String(i),source:blob,image:blob,thumb:blob,preview:blob,recipeVersion:1,filter:'color',format:'original',geometryVersion:2,turns:0,points:q}});
   const b=await boot(browser({pages})),n=b.nodes;
-  const stage=n.get('filterStage'),track=n.get('filterTrack');
+  const stage=n.get('filterStage'),track=n.get('filterTrack'),previousWrites=b.writes.length;
   const touch=(name,x,y=300)=>stage.listeners[name]({changedTouches:[{identifier:1,clientX:x,clientY:y}],preventDefault(){}});
   const settle=async()=>{if(track.listeners.transitionend)track.listeners.transitionend({target:track,propertyName:'transform'});await new Promise(resolve=>setImmediate(resolve));};
   await n.get('pageList').children[2].children[0].listeners.click();
@@ -243,5 +264,76 @@ test('Distributed HTML swipes from page 3 to 4 and back, without changing edited
   touch('touchstart',320);touch('touchmove',150);touch('touchend',150);await settle();
   assert.equal(n.get('filterPageNumber').textContent,'3 / 5','unsaved edits protected');
   assert.match(n.get('toast').textContent,/Sla de wijzigingen/);
-  assert.equal(b.writes.length,0);
+  assert.equal(b.writes.length,previousWrites);
+});
+
+test('Existing single draft migrates atomically into the document library and survives restart without duplication',async()=>{
+  const blob=new Blob(['migration'],{type:'image/jpeg'});
+  const page={id:'a',source:blob,image:blob,base:blob,format:'a4',filter:'color'};
+  const b=await boot(browser({name:'Mijn facturen',pages:[page]}),{open:false}),n=b.nodes;
+  assert.equal(n.get('documentsScreen').hidden,false);
+  assert.equal(n.get('documentCount').textContent,'1 document');
+  assert.equal(n.get('documentList').children[0].children[1].children[0].children[0].textContent,'Mijn facturen');
+  assert.equal(b.data.has('current'),false);
+  assert.equal(b.data.get('document:legacy-current').pages[0].id,'a');
+  const reopened=await boot(browser(null,null,b.data),{open:false});
+  assert.equal(reopened.nodes.get('documentList').children.length,1);
+  assert.equal(reopened.writes.length,0);
+  await reopened.nodes.get('documentList').children[0].children[0].listeners.click();
+  assert.equal(reopened.nodes.get('documentName').value,'Mijn facturen');
+  assert.equal(reopened.nodes.get('pageList').children.length,1);
+});
+test('Document library keeps two independent documents, allows direct rename/export/delete and persists through restart',async()=>{
+  const b=await boot(browser(null,{filter:'color'}),{open:false}),n=b.nodes;
+  b.enableCamera();
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const cardNamed=name=>n.get('documentList').children.find(card=>card.children[1].children[0].children[0].textContent===name);
+  async function create(name){
+    n.get('newDocument').onclick();assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageList').children.length,0);
+    n.get('documentName').value=name;n.get('documentName').listeners.input();await settle();
+    await n.get('scanButton').onclick();assert.equal(n.get('cameraPageNumber').textContent,'1');
+    await n.get('captureButton').onclick();n.get('fullImage').onclick();await n.get('confirmCrop').onclick();await n.get('savePage').onclick();
+    n.get('backButton').onclick();assert.equal(n.get('documentsScreen').hidden,false)
+  }
+  await create('Facturen');await create('Notities');
+  assert.equal(n.get('documentCount').textContent,'2 documenten');
+  for(const name of ['Facturen','Notities'])assert.equal(cardNamed(name).children[1].children[0].children[1].textContent,'1 pagina');
+  // Rename without changing the saved pages or the neighbouring document.
+  cardNamed('Facturen').children[1].children[1].children[0].listeners.click();
+  assert.equal(n.get('renameDocumentDialog').open,true);
+  n.get('renameDocumentName').value='Facturen december';
+  await n.get('renameDocumentForm').listeners.submit({preventDefault(){}});
+  assert.ok(cardNamed('Facturen december'));assert.ok(cardNamed('Notities'));assert.equal(cardNamed('Facturen'),undefined);
+  await cardNamed('Facturen december').children[1].children[1].children[1].listeners.click();
+  assert.equal(n.get('pdfName').value,'Facturen december');assert.equal(n.get('exportPageCount').textContent,'1 pagina');
+  n.get('backButton').onclick();assert.equal(n.get('documentsScreen').hidden,false);
+  await cardNamed('Notities').children[0].listeners.click();
+  assert.equal(n.get('documentName').value,'Notities');assert.equal(n.get('pageList').children.length,1);
+  n.get('backButton').onclick();
+  let deleting=cardNamed('Notities').children[1].children[1].children[2].listeners.click();
+  n.get('confirmNo').onclick();await deleting;assert.ok(cardNamed('Notities'));
+  deleting=cardNamed('Notities').children[1].children[1].children[2].listeners.click();
+  n.get('confirmYes').onclick();await deleting;assert.equal(n.get('documentCount').textContent,'1 document');
+  const reopen=await boot(browser(null,null,b.data),{open:false});
+  assert.equal(reopen.nodes.get('documentList').children.length,1);
+  assert.equal(reopen.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Facturen december');
+  await reopen.nodes.get('documentList').children[0].children[0].listeners.click();
+  assert.equal(reopen.nodes.get('pageList').children.length,1);
+});
+test('An unnamed empty new document is not saved; an explicitly named empty document can be reopened but not exported',async()=>{
+  const b=await boot(browser(),{open:false}),n=b.nodes;
+  n.get('newDocument').onclick();n.get('backButton').onclick();assert.equal(n.get('documentCount').textContent,'0 documenten');
+  n.get('newDocument').onclick();n.get('documentName').value='Nog te scannen';n.get('documentName').listeners.input();
+  await new Promise(resolve=>setImmediate(resolve));
+  n.get('backButton').onclick();assert.equal(n.get('documentCount').textContent,'1 document');
+  assert.equal(n.get('documentList').children[0].children[1].children[1].children[1].disabled,true);
+  assert.equal(n.has('clearDocument'),false);
+});
+test('When IndexedDB is unavailable the library clearly warns and retains session-only documents for export',async()=>{
+  const b=browser();b.context.indexedDB=undefined;await boot(b,{open:false});const n=b.nodes;
+  assert.equal(n.get('documentsStorageWarning').hidden,false);
+  n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();
+  n.get('backButton').onclick();assert.equal(n.get('documentList').children.length,1);
+  await n.get('documentList').children[0].children[0].listeners.click();
+  assert.equal(n.get('documentName').value,'Tijdelijk');assert.equal(n.get('storageWarning').hidden,false);
 });
