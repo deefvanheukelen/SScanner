@@ -1,0 +1,124 @@
+# Sumpel Scan — versie 0.1.0
+
+Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
+De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
+duidelijke schermen en eenvoudige bediening. Het scanpictogram is een voorlopig
+eigen pictogram, niet het officiële Sumpel-logo.
+
+## Installatie op jouw hosting
+
+1. Pak de ZIP uit op je computer. De map `sumpel-scan` bevat de volledige app.
+2. Upload de **inhoud** van die map met FTP/SFTP naar bijvoorbeeld
+   `public_html/sumpel-scan/`. Behoud de mapstructuur.
+3. Open op je smartphone bijvoorbeeld `https://deeflab.com/sumpel-scan/`.
+   Dit is een voorbeeld-URL; gebruik de werkelijke locatie waar je de bestanden
+   hebt geüpload. Zorg dat HTTPS actief is.
+4. Gebruik bij voorkeur Chrome op Android of Safari op iOS. Sta cameratoegang toe
+   wanneer de browser erom vraagt.
+5. Voeg desgewenst de web-app toe aan je startscherm via het browsermenu.
+
+Er is geen PHP, database op de server, API-sleutel, CDN, Node.js-runtime of
+build-stap nodig. Alle benodigde JavaScript en CSS worden meegeleverd.
+Het is belangrijk dat de server `.js` en `.webmanifest` als geldige webbestanden
+serveert. Open de pagina **niet** via een lokaal `file://`-adres.
+
+Voor een lokale test op de computer kun je met Python uitvoeren:
+`python -m http.server 8000`
+vanuit de map sumpel-scan en dan naar http://localhost:8000 gaan.
+Op een smartphone is een IP-adres met gewone HTTP meestal niet voldoende voor
+cameratoegang: gebruik HTTPS via hosting.
+
+## Testen op je smartphone
+
+1. Tik **Pagina scannen**. Houd een blad op een contrasterende achtergrond met
+   alle vier de hoeken in beeld. Kijk of een groene contour verschijnt.
+2. Tik op de witte sluiter. Probeer ook **Automatisch**: een stabiel en voldoende
+   scherp herkend document wordt vanzelf opgenomen.
+3. Controleer de hoeken. Sleep ze indien nodig; tijdens het slepen verschijnt een
+   vergroot detail. **Hele foto** selecteert het volledige beeld.
+4. Tik **Volgende**. De perspectiefcorrectie maakt van de vierhoek een rechte
+   pagina. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
+5. Tik **Opslaan**. Scan een tweede blad. Gebruik de pijlen in het overzicht om
+   de volgorde te wijzigen; het potlood opent de bewerking opnieuw.
+6. Tik **PDF exporteren**, kies kwaliteit en formaat en download de PDF. A4
+   kiest automatisch een liggende of staande pagina en behoudt de verhoudingen.
+7. Indien jouw browser bestanden kan delen, kun je ook **Delen** gebruiken:
+   bij een nog niet gegenereerde PDF maakt de eerste tik het bestand aan; een
+   tweede tik opent het deelmenu. Dit is nodig om browserbeveiliging rond
+   gebruikersinteractie te respecteren.
+8. Herlaad de pagina en controleer of je gescande pagina's nog aanwezig zijn.
+   Probeer na de eerste succesvolle installatie ook een offline herlading.
+
+Met **Foto kiezen** kun je een bestaande afbeelding verwerken zonder live camera.
+`examples/testdocument.jpg` is een synthetische schuine documentfoto waarmee je
+de randdetectie en perspectiefcorrectie kunt proberen. Bewaar die foto eerst op
+je smartphone. De app kan ook via het camerafoutscherm de gewone camera-interface
+van het toestel gebruiken als live cameratoegang niet lukt.
+
+## Bestandsstructuur
+
+| Bestand | Verantwoordelijkheid |
+| --- | --- |
+| index.html | Semantische schermen, invoer en SVG-interfacepictogrammen |
+| css/styles.css | Gedeelde kleurvariabelen, knoppen, kaarten en responsive layout |
+| js/app.js | Applicatiestand, navigatie, pagina's, instellingen en feedback |
+| js/camera.js | Camerastream, live randdetectie, overlay, automatische opname |
+| js/crop-editor.js | Touchbediening van hoeken, vergrootglas en visualisatie |
+| js/vision.js | Herbruikbare beeldalgoritmes, zuivere JavaScript-functies |
+| js/vision-worker.js | Achtergrondthread voor zware beeldverwerking |
+| js/images.js | Canvas, beelddecodering, JPEG, rotatie en worker-client |
+| js/storage.js | Lokale conceptopslag met IndexedDB |
+| js/pdf.js | Multipagina-PDF-export, JPEG-compressie en bestandsnaam |
+| manifest.webmanifest | PWA-metadata |
+| sw.js | Service worker voor offline gebruik |
+| icons/ | Voorlopige scanner-appiconen |
+| tests/ | Geautomatiseerde tests voor de kernalgoritmes |
+| examples/ | Schuine synthetische testfoto |
+
+De randdetectie werkt met grijswaarden, meerdere drempels, verbonden componenten,
+convexe omhulsels en randsterkte. De correctie gebruikt een projectieve transformatie
+met bilineaire interpolatie. Beeldverbetering schat de plaatselijke helderheid.
+De PDF-writer maakt een PDF 1.4 met JPEG-afbeeldingen, paginaboom en cross-reference-tabel.
+
+Er is bewust geen externe OpenCV.js- of jsPDF-dependency toegevoegd: deze eerste
+versie is compact, zelfvoorzienend en volledig offline na een succesvolle cache.
+Bij toekomstige updates verhoog je de versie in sw.js zodat de browser de nieuwe
+bestanden ophaalt. Als de browser een oude versie behoudt, sluit de PWA en open
+ze opnieuw, of wis alleen de sitecache (niet de sitegegevens als scans behouden
+moeten blijven).
+
+## Privacy, beperkingen en teststatus
+
+- Camerabeelden, originele foto's, uitgesneden pagina's en PDF's worden uitsluitend
+  op het toestel verwerkt. Geen upload of externe OCR.
+- Het huidige concept wordt lokaal bewaard in de browser, zolang IndexedDB en
+  browseropslag beschikbaar blijven. Dit is **geen** permanente back-up; wis je
+  sitegegevens of gaat browseropslag verloren, dan kunnen de scans verdwijnen.
+- Maximumafmetingen: 3000 pixels lange zijde voor de ingelezen bron,
+  2600 pixels voor de gecorrigeerde scan. Camerakwaliteit hangt bovendien af van
+  de browser en het toestel. PDF-export heeft drie resolutie-/compressieprofielen.
+- Randdetectie en automatische opname zijn heuristisch. Witte bladen op een witte
+  tafel, schaduwen, gevouwen documenten en weinig contrast kunnen onjuiste of
+  geen randen opleveren. Handmatige correctie blijft altijd mogelijk.
+- HEIC en andere fotoformaten zijn afhankelijk van de decoder in de browser.
+- De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
+- Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
+  browser-/apparaatondersteuning.
+- Getest: zes Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+  en bestandsnaam. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
+  en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
+- De automatische UI-test kon niet worden uitgevoerd: de beschikbare
+  Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
+  interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
+  nog niet op een smartphone geverifieerd.
+
+## Kernalgoritmes zelf testen
+
+Optioneel, op een computer met Node.js 18 of nieuwer, in de map sumpel-scan:
+
+```bash
+npm test
+```
+
+Dit gebruikt uitsluitend de ingebouwde Node.js-testmodule; er hoeven geen
+npm-pakketten geïnstalleerd te worden.
