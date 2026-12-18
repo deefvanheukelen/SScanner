@@ -66,12 +66,15 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .zoom-value{position:absolute;z-index:3;top:10px;left:50%;transform:translateX(-50%);pointer-events:none;user-select:none;background:#132434e8;color:#fff;border-radius:20px;padding:5px 13px;font-size:15px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0002}
 #cropStatus:not([hidden])+.zoom-value{top:46px}
 
-/* Scan mode menu anchored above the main action; ordinary buttons remain
-   keyboard accessible. It closes when opening another screen. */
-.scan-action{position:relative;min-width:0}
-.scan-options{position:absolute;bottom:calc(100% + 9px);right:0;left:0;min-width:168px;background:white;border:1px solid #d7e1eb;border-radius:12px;padding:4px;box-shadow:0 6px 24px #172b4033;z-index:8}
-.scan-options button{background:white;border:0;border-radius:8px;color:var(--ink);width:100%;display:flex;align-items:center;text-align:left;gap:8px;padding:10px 8px;min-height:48px;font-weight:600;font-size:15px;line-height:1.2}
-.scan-options button:active,.scan-options button:hover{background:var(--blue-pale);color:var(--blue-deep)}
-.scan-options button svg{color:var(--blue);width:21px;height:21px}
 .page-thumb-button{display:block;width:100%;padding:0;border:0;border-radius:7px;background:transparent;cursor:pointer}
 .page-thumb-button:active .page-thumb{opacity:.8}
+
+
+/* Swipe track: neighboring images use the same contained fit as the
+   center ImageViewer. System navigation stays outside the app viewport. */
+.page-track{position:absolute;inset:0;transform:translate3d(0,0,0);will-change:transform;pointer-events:none}
+.page-current{position:absolute;inset:0;overflow:hidden;background:#26333e}
+#filterStage .page-neighbor{position:absolute;top:0;bottom:0;width:100%;height:100%;padding:12px;object-fit:contain;pointer-events:none;background:#26333e}
+#filterStage .page-neighbor.previous{left:-100%;right:auto}
+#filterStage .page-neighbor.next{left:100%;right:auto}
+.page-position{position:absolute;top:10px;left:10px;z-index:3;pointer-events:none;background:#132434e8;color:white;border-radius:20px;padding:5px 11px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}

@@ -2,15 +2,15 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
   <meta name="theme-color" content="#176ac4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Sumpel Scanner">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.12">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.13">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="icons/icon-192.png">
   <!-- SUMPel-CSS-START -->
@@ -83,15 +83,18 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .zoom-value{position:absolute;z-index:3;top:10px;left:50%;transform:translateX(-50%);pointer-events:none;user-select:none;background:#132434e8;color:#fff;border-radius:20px;padding:5px 13px;font-size:15px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0002}
 #cropStatus:not([hidden])+.zoom-value{top:46px}
 
-/* Scan mode menu anchored above the main action; ordinary buttons remain
-   keyboard accessible. It closes when opening another screen. */
-.scan-action{position:relative;min-width:0}
-.scan-options{position:absolute;bottom:calc(100% + 9px);right:0;left:0;min-width:168px;background:white;border:1px solid #d7e1eb;border-radius:12px;padding:4px;box-shadow:0 6px 24px #172b4033;z-index:8}
-.scan-options button{background:white;border:0;border-radius:8px;color:var(--ink);width:100%;display:flex;align-items:center;text-align:left;gap:8px;padding:10px 8px;min-height:48px;font-weight:600;font-size:15px;line-height:1.2}
-.scan-options button:active,.scan-options button:hover{background:var(--blue-pale);color:var(--blue-deep)}
-.scan-options button svg{color:var(--blue);width:21px;height:21px}
 .page-thumb-button{display:block;width:100%;padding:0;border:0;border-radius:7px;background:transparent;cursor:pointer}
 .page-thumb-button:active .page-thumb{opacity:.8}
+
+
+/* Swipe track: neighboring images use the same contained fit as the
+   center ImageViewer. System navigation stays outside the app viewport. */
+.page-track{position:absolute;inset:0;transform:translate3d(0,0,0);will-change:transform;pointer-events:none}
+.page-current{position:absolute;inset:0;overflow:hidden;background:#26333e}
+#filterStage .page-neighbor{position:absolute;top:0;bottom:0;width:100%;height:100%;padding:12px;object-fit:contain;pointer-events:none;background:#26333e}
+#filterStage .page-neighbor.previous{left:-100%;right:auto}
+#filterStage .page-neighbor.next{left:100%;right:auto}
+.page-position{position:absolute;top:10px;left:10px;z-index:3;pointer-events:none;background:#132434e8;color:white;border-radius:20px;padding:5px 11px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 
 </style>
   <!-- SUMPel-CSS-END -->
@@ -123,7 +126,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
     <div class="brand-mark" id="brandMark"><svg><use href="#i-scan"/></svg></div>
-    <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie 0.1.12 laden…</span></div>
+    <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie 0.1.13 laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-settings"/></svg></button>
   </header>
   <main>
@@ -142,13 +145,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       </div>
       <div class="bottom-bar home-actions">
         <button id="importButton" disabled class="button secondary"><svg><use href="#i-image"/></svg>Foto</button>
-        <div id="scanAction" class="scan-action">
-          <div id="scanOptions" class="scan-options" role="group" aria-label="Aantal pagina’s scannen" hidden>
-            <button id="scanSingle" type="button"><svg><use href="#i-document"/></svg>Eén pagina</button>
-            <button id="scanMultiple" type="button"><svg><use href="#i-pages"/></svg>Meerdere pagina's</button>
-          </div>
-          <button id="scanButton" type="button" disabled class="button primary large full" aria-expanded="false" aria-controls="scanOptions"><svg><use href="#i-camera"/></svg>Scannen</button>
-        </div>
+        <button id="scanButton" type="button" disabled class="button primary large full"><svg><use href="#i-camera"/></svg>Scannen</button>
       </div>
     </section>
     <section id="cameraScreen" class="screen camera-screen" hidden>
@@ -169,7 +166,15 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       <div class="bottom-bar two-actions"><button id="cancelCrop" class="button secondary">Annuleren</button><button id="confirmCrop" class="button primary"><svg><use href="#i-check"/></svg>Volgende</button></div>
     </section>
     <section id="filterScreen" class="screen editor-screen" hidden>
-      <div id="filterStage" class="preview-stage"><img id="filterPreview" class="bitmap-layer" alt="Voorbeeld van de gescande pagina" hidden><div id="filterZoomValue" class="zoom-value" aria-hidden="true" hidden>100%</div></div>
+      <div id="filterStage" class="preview-stage">
+        <div id="filterTrack" class="page-track">
+          <img id="filterPrevious" class="page-neighbor previous" alt="" aria-hidden="true" hidden>
+          <div id="filterCurrent" class="page-current"><img id="filterPreview" class="bitmap-layer" alt="Voorbeeld van de gescande pagina" hidden></div>
+          <img id="filterNext" class="page-neighbor next" alt="" aria-hidden="true" hidden>
+        </div>
+        <div id="filterPageNumber" class="page-position" role="status" hidden></div>
+        <div id="filterZoomValue" class="zoom-value" aria-hidden="true" hidden>100%</div>
+      </div>
       <div class="filter-tools" id="filterChoices" role="group" aria-label="Beeldfilter">
         <button data-filter="auto" aria-pressed="true"><span class="filter-symbol auto-symbol">A</span><span>Auto</span></button>
         <button data-filter="color" aria-pressed="false"><span class="filter-symbol color-symbol">A</span><span>Origineel</span></button>
@@ -199,7 +204,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.12 · Alle beeldverwerking gebeurt lokaal.</p>
+    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.13 · Alle beeldverwerking gebeurt lokaal.</p>
   </div></dialog>
   <dialog id="installDialog"><div class="dialog-header"><h2>App installeren</h2><button id="closeInstall" class="icon-button dark" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body">
     <p><strong>Android (Chrome)</strong><br>Open het menu ⋮ en kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</p>
@@ -1072,15 +1077,15 @@ function magnifierGeometry(w,h,corner){
 // canvas is mounted directly while its blob is prepared, no second rendering
 // canvas and no device-pixel-ratio calculation for the photo itself.
 class ImageViewer {
-  constructor(stage,raster,overlay=null,zoomLabel=null){
-    Object.assign(this,{stage,raster,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
+  constructor(stage,raster,overlay=null,zoomLabel=null,rasterHost=stage){
+    Object.assign(this,{stage,raster,rasterHost,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
     this.focusPoints=this.points;
     stage.style.touchAction='none';
     // Native TouchEvents cover Android browsers/PWAs; mouse/pen are separate.
     this.touchMode='ontouchstart' in globalThis || (globalThis.navigator?.maxTouchPoints||0)>0;
     for(const [name,handler] of [['touchstart','down'],['touchmove','move'],['touchend','up'],['touchcancel','up']]){
       stage.addEventListener(name,e=>{if(!this.image)return;e.preventDefault();
-        for(const t of e.changedTouches)this[handler]({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,preventDefault(){},nativeTouch:true});
+        for(const t of e.changedTouches)this[handler]({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,preventDefault(){},nativeTouch:true,cancelled:name==='touchcancel'});
       },{passive:false});
     }
     for(const [name,handler] of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
@@ -1126,7 +1131,7 @@ class ImageViewer {
     // The existing source canvas already has real pixels. Place it directly
     // on screen until the decoded native IMG is ready (no blank transition).
     this.display=image;image.classList.add('bitmap-layer');
-    this.stage.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
+    this.rasterHost.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
     // A captured fallback canvas must be JPEG-encoded once anyway. Reuse
     // this same encoding for persistence, even if the viewer is closed.
     let finish;
@@ -1211,6 +1216,108 @@ class ImageViewer {
     this.drawOverlay(ctx,w,h,r);
   }
   drawOverlay(){}
+}
+
+// A three-panel carousel. The current ImageViewer remains responsible for
+// pinch zoom and panning; only a one-finger horizontal drag at fit size moves
+// the track. Both neighboring images are mounted before the gesture starts.
+class PageSwipeViewer extends ImageViewer {
+  constructor(stage,raster,zoomLabel,{track,current,previous,next,onNavigate,onBlocked,onError,canNavigate}){
+    super(stage,raster,null,zoomLabel,current);
+    Object.assign(this,{track,previous,next,onNavigate,onBlocked,onError,canNavigate,neighbors:{},offset:0,animating:false,swipeSerial:0,finishAnimation:null,swipeEnabled:false});
+  }
+  setNeighbors(previous,next,enabled=true){
+    this.swipeEnabled=enabled;
+    for(const [key,element,blob] of [['previous',this.previous,previous],['next',this.next,next]]){
+      const old=this.neighbors[key];
+      if(old?.blob===blob)continue;
+      if(old?.url)URL.revokeObjectURL(old.url);
+      if(blob){const url=URL.createObjectURL(blob);this.neighbors[key]={blob,url};element.src=url;element.hidden=false}
+      else{delete this.neighbors[key];element.removeAttribute('src');element.hidden=true}
+    }
+  }
+  setOffset(value){this.offset=value;this.track.style.transform='translate3d('+value+'px,0,0)'}
+  stopMotion(){
+    this.swipeSerial++;this.finishAnimation?.();this.finishAnimation=null;this.animating=false;
+    this.track.style.transition='none';this.setOffset(0);this.gesture=null;
+  }
+  clear(){this.stopMotion();this.setNeighbors(null,null,false);super.clear()}
+  down(e){if(!this.animating)super.down(e)}
+  startDrag(pos){
+    if(!this.swipeEnabled||this.zoom>1.015){super.startDrag(pos);return}
+    this.drag='page';this.gesture={start:pos,last:pos,t:performance.now(),axis:null,dx:0};
+    this.track.style.transition='none';
+  }
+  startPinch(){this.track.style.transition='none';this.setOffset(0);this.gesture=null;super.startPinch()}
+  move(e){
+    if(this.drag!=='page'||!this.gesture){super.move(e);return}
+    if(!this.pointers.has(e.pointerId))return;
+    const pos=this.position(e),g=this.gesture;this.pointers.set(e.pointerId,pos);e.preventDefault();
+    const dx=pos.x-g.start.x,dy=pos.y-g.start.y;
+    if(!g.axis&&Math.hypot(dx,dy)>9)g.axis=Math.abs(dx)>Math.abs(dy)*1.12?'x':'y';
+    g.last=pos;g.dx=dx;
+    if(g.axis!=='x')return;
+    const width=this.stage.getBoundingClientRect().width,dir=dx<0?1:-1;
+    const exists=dir===1?this.neighbors.next:this.neighbors.previous;
+    this.setOffset(exists?Math.max(-width,Math.min(width,dx)):Math.max(-width*.18,Math.min(width*.18,dx*.23)));
+  }
+  animateTo(value,duration){
+    this.finishAnimation?.();
+    if(Math.abs(this.offset-value)<.5){this.setOffset(value);return Promise.resolve()}
+    // CSS transition starts at the exact finger position, never at the
+    // initial page position. Only transform is animated (compositor layer).
+    this.track.style.transition='transform '+duration+'ms cubic-bezier(.22,.61,.36,1)';
+    return new Promise(resolve=>{
+      let timer=null;
+      const done=()=>{
+        clearTimeout(timer);this.track.removeEventListener('transitionend',end);
+        if(this.finishAnimation===done)this.finishAnimation=null;
+        resolve();
+      };
+      const end=e=>{if(e.target===this.track&&e.propertyName==='transform')done()};
+      this.finishAnimation=done;this.track.addEventListener('transitionend',end);
+      timer=setTimeout(done,duration+85);this.setOffset(value);
+    });
+  }
+  async finishSwipe(direction){
+    if(this.animating)return;
+    const serial=++this.swipeSerial;this.animating=true;
+    const width=this.stage.getBoundingClientRect().width;
+    if(direction&&(!this.canNavigate?.(direction)||!(direction===1?this.neighbors.next:this.neighbors.previous))){
+      this.onBlocked?.(direction);direction=0;
+    }
+    const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const target=direction?-direction*width:0,duration=reduce?0:Math.max(145,Math.min(260,Math.round(160+90*Math.abs(target-this.offset)/Math.max(1,width))));
+    // Decode the destination concurrently with the transition. Until it is
+    // ready the already mounted neighbor stays centered, never a blank frame.
+    try{
+      const motion=duration?this.animateTo(target,duration):(this.setOffset(target),Promise.resolve());
+      const prepared=direction?this.onNavigate(direction):null;
+      const [,apply]=await Promise.all([motion,prepared]);
+      if(serial!==this.swipeSerial)return;
+      if(direction&&typeof apply==='function'){
+        this.track.style.transition='none';
+        // Replace the center and reset the track in the same rendering frame.
+        this.setOffset(0);apply();
+      }else if(direction){await this.animateTo(0,190)}
+    }catch(error){
+      if(serial!==this.swipeSerial)return;
+      await this.animateTo(0,190);this.onError?.(error);
+    }finally{
+      if(serial===this.swipeSerial){this.track.style.transition='none';this.setOffset(0);this.animating=false}
+    }
+  }
+  up(e){
+    if(this.drag==='page'&&this.gesture&&this.pointers.has(e.pointerId)){
+      const g=this.gesture,w=this.stage.getBoundingClientRect().width,dx=g.dx,elapsed=Math.max(1,performance.now()-g.t);
+      const cancelled=e.cancelled||e.type==='pointercancel'||e.type==='lostpointercapture';
+      const advance=!cancelled&&g.axis==='x'&&(Math.abs(dx)>=w*.22||Math.abs(dx)>40&&Math.abs(dx)/elapsed>.45);
+      this.gesture=null;super.up(e);
+      // A vertical movement or small horizontal drag settles back to center.
+      this.finishSwipe(advance?(dx<0?1:-1):0);return;
+    }
+    super.up(e);
+  }
 }
 
 class CropEditor extends ImageViewer {
@@ -1303,23 +1410,35 @@ class CropEditor extends ImageViewer {
   }
 }
 
-return {cropViewport,magnifierGeometry,ImageViewer,CropEditor};
+return {cropViewport,magnifierGeometry,ImageViewer,PageSwipeViewer,CropEditor};
 })();
 
 (()=>{
 const {CameraScanner,cameraErrorMessage}=__camera;
-const {CropEditor,ImageViewer}=__crop_editor;
-const {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp}=__vision;
+const {CropEditor,PageSwipeViewer}=__crop_editor;
+const {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter}=__vision;
 const {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource}=__images;
 const {readDraft,saveDraft}=__storage;
 const {exportPdf,safeName,downloadBlob,QUALITY}=__pdf;
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
-const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},scanMode:'single',editor:null,pdf:null,exportPages:[],installEvent:null};
+const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.12';
+const APP_VERSION='0.1.13';
 let renameIndex=null;
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
-const viewer=new ImageViewer($('filterStage'),$('filterPreview'),null,$('filterZoomValue'));
+const previewCache=new Map(),previewJobs=new Map();
+let preloadTimer=null;
+const viewer=new PageSwipeViewer($('filterStage'),$('filterPreview'),$('filterZoomValue'),{
+  track:$('filterTrack'),current:$('filterCurrent'),previous:$('filterPrevious'),next:$('filterNext'),
+  canNavigate:direction=>{const e=state.editor;return !working&&state.screen==='filter'&&e?.index!==null&&e?.index!==undefined&&!e.dirty&&e.index+direction>=0&&e.index+direction<state.pages.length},
+  onNavigate:async direction=>{
+    const from=state.editor,index=from.index+direction;
+    const e=await loadPageEditor(index);
+    return ()=>{if(state.editor===from&&state.screen==='filter')mountPageEditor(e)};
+  },
+  onBlocked:()=>{if(state.editor?.dirty)message('Sla de wijzigingen eerst op of annuleer ze.')},
+  onError:()=>message('Pagina kon niet worden geopend.')
+});
 function setCrop(image,points,focused=true){editor.set(image,points,focused,state.editor?.sourceBlob||null)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -1327,7 +1446,6 @@ function busy(text){$('busyText').textContent=text;$('busy').hidden=false;workin
 function idle(){$('busy').hidden=true;working=false}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
-  setScanMenu(false);
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=name!=='home';$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
@@ -1336,7 +1454,7 @@ function show(name){
 function persist(){if(!storageAvailable)return Promise.resolve(false);return saveDraft({name:state.name,pages:state.pages}).then(()=>true).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})}
 function readSettings(){try{const s=JSON.parse(localStorage.getItem('sumpel-scan-settings')||'{}');state.settings={auto:s.auto===true,filter:filterNames[s.filter]?s.filter:'auto',paper:normalizePaper(s.paperAfterCrop??(s.paper&&s.paper!=='a4'?s.paper:'original'),'original')}}catch{}}
 function saveSettings(){try{localStorage.setItem('sumpel-scan-settings',JSON.stringify({...state.settings,paperAfterCrop:state.settings.paper}))}catch{}}
-function clearPreview(){viewer.clear()}
+function clearPreview(){clearTimeout(preloadTimer);viewer.clear();$('filterPageNumber').hidden=true}
 function clearEditor(){detectRequest++;state.editor=null;clearPreview();editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false}
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+name);s.append(u);return s}
 function pageButton(label,ico,fn,disabled=false,cls=''){const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;b.className=cls;b.append(icon(ico));b.addEventListener('click',fn);return b}
@@ -1371,25 +1489,14 @@ function movePage(i,d){const j=i+d;if(j<0||j>=state.pages.length)return;[state.p
 function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
-async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
+async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){previewCache.delete(state.pages[i]);state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
 const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCaptureStart:(busy=true)=>{$('captureButton').disabled=busy},onCapture:(image,quad,sourceBlob)=>beginImage(image,quad,sourceBlob)});
 function setAuto(value){state.settings.auto=value;saveSettings();camera.setAuto(value);$('manualMode').setAttribute('aria-pressed',String(!value));$('autoMode').setAttribute('aria-pressed',String(value));$('autoSetting').checked=value}
-function openCamera(mode='single'){
-  state.scanMode=mode==='multiple'?'multiple':'single';clearEditor();show('camera');
+function openCamera(){
+  clearEditor();show('camera');
   $('cameraPageNumber').textContent=String(state.pages.length+1);setAuto(state.settings.auto);return startCamera()
 }
-function setScanMenu(open){
-  $('scanOptions').hidden=!open;$('scanButton').setAttribute('aria-expanded',String(open));
-}
-$('scanButton').onclick=()=>{if(!working)setScanMenu($('scanOptions').hidden)};
-$('scanSingle').onclick=()=>openCamera('single');
-$('scanMultiple').onclick=()=>openCamera('multiple');
-document.addEventListener('click',ev=>{
-  if(!$('scanOptions').hidden&&!$('scanAction').contains(ev.target))setScanMenu(false);
-});
-document.addEventListener('keydown',ev=>{
-  if(ev.key==='Escape'&&!$('scanOptions').hidden){ev.preventDefault();setScanMenu(false);$('scanButton').focus()}
-});
+$('scanButton').onclick=()=>{if(!working)return openCamera()};
 async function startCamera(){
   const req=++cameraRequest;$('cameraError').hidden=true;$('cameraFrame').hidden=false;$('captureButton').disabled=true;
   try{const ready=await camera.start();if(ready&&req===cameraRequest&&state.screen==='camera')$('captureButton').disabled=false}
@@ -1398,7 +1505,7 @@ async function startCamera(){
 $('retryCamera').onclick=startCamera;$('manualMode').onclick=()=>setAuto(false);$('autoMode').onclick=()=>setAuto(true);$('captureButton').onclick=()=>camera.capture();
 $('torchButton').onclick=async()=>{try{$('torchButton').setAttribute('aria-pressed',String(await camera.toggleTorch()))}catch{message('Zaklamp niet beschikbaar op dit toestel.')}};
 new ResizeObserver(()=>camera.paint()).observe($('cameraStage'));
-function chooseFile(native=false){setScanMenu(false);const input=$(native?'captureInput':'fileInput');input.value='';input.click()}
+function chooseFile(native=false){const input=$(native?'captureInput':'fileInput');input.value='';input.click()}
 for(const id of ['importButton','cameraImport','cameraGallery'])$(id).onclick=()=>chooseFile();$('nativeCamera').onclick=()=>chooseFile(true);
 for(const id of ['fileInput','captureInput'])$(id).addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;camera.stop();await task('Foto openen…',async()=>{const {image,sourceBlob}=await decodeSource(file);await prepareImage(image,null,sourceBlob)});if(!state.editor&&state.screen==='camera')show('home')});
 async function beginImage(image,quad,sourceBlob=null){
@@ -1408,8 +1515,9 @@ async function beginImage(image,quad,sourceBlob=null){
 }
 const insetQuad=()=>[{x:.05,y:.05},{x:.95,y:.05},{x:.95,y:.95},{x:.05,y:.95}];
 function prepareImage(image,quad,sourceBlob=null){
+  clearPreview();
   const points=quad||insetQuad(),origin=state.screen==='camera'?'camera':'home';
-  state.editor={source:image,sourceBlob,points,previewBase:null,previewResult:null,filter:state.settings.filter,format:'original',turns:0,index:null,name:'',origin,cropReturn:origin};
+  state.editor={source:image,sourceBlob,points,previewBase:null,previewResult:null,filter:state.settings.filter,format:'original',turns:0,index:null,dirty:true,name:'',origin,cropReturn:origin};
   show('crop');setCrop(image,points,Boolean(quad));
   const e=state.editor;e.sourceEncoding=editor.encoded;
   e.sourceEncoding?.then(blob=>{if(blob&&!e.sourceBlob)e.sourceBlob=blob});
@@ -1430,67 +1538,159 @@ async function searchCorners(){
   }catch(e){if(request===detectRequest&&state.screen==='crop')message('Randen herkennen niet gelukt. Versleep de hoeken of zijden.')}
   finally{if(request===detectRequest){status.hidden=true;$('detectAgain').disabled=false}}
 }
-async function editPage(index){setScanMenu(false);await task('Pagina openen…',async()=>{
-  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format||requiresRewarp(p)||p.recipeVersion===1||!p.base;
-  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE,p.content||null);
-  state.editor={source,sourceBlob:p.source,points:p.points,previewBase,previewResult:null,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter'};
-  show('filter');syncPaper();syncFilters();await preview(true)
+// A saved page keeps its original source. Opening/browsing can reuse the
+// existing screen image without recalculating it or decoding a full camera
+// raster. Older pages are lazily rendered when first encountered.
+function savedPreview(p){
+  if(!p)return null;
+  if(previewCache.has(p))return previewCache.get(p);
+  if(p.format!==normalizePaper(p.format)||requiresRewarp(p)||requiresRefilter(p))return null;
+  return p.preview instanceof Blob?p.preview:p.recipeVersion!==1?p.image:null;
+}
+function rememberPreview(p,blob){
+  if(!blob||!state.pages.includes(p))return;
+  previewCache.delete(p);previewCache.set(p,blob);
+  while(previewCache.size>7)previewCache.delete(previewCache.keys().next().value);
+}
+function adjacentBlob(index){
+  const p=state.pages[index];return p?(savedPreview(p)||p.thumb||p.image):null;
+}
+function syncSwipe(){
+  const index=state.editor?.index,active=Number.isInteger(index);
+  $('filterPageNumber').hidden=!active;
+  if(active)$('filterPageNumber').textContent=(index+1)+' / '+state.pages.length;
+  viewer.setNeighbors(active?adjacentBlob(index-1):null,active?adjacentBlob(index+1):null,active&&state.pages.length>1);
+}
+async function sourceForPreview(e){return e.source||imageFromBlob(e.sourceBlob,2200)}
+async function ensureBase(e){
+  if(e.previewBase)return e.previewBase;
+  e.previewBase=e.storedBase?await imageFromBlob(e.storedBase,PREVIEW_SIDE,e.storedContent||null):await cropPreview(await sourceForPreview(e),e.points,e.format);
+  return e.previewBase;
+}
+function pageEditor(p,index){
+  const format=normalizePaper(p.format),fromSource=p.format!==format||requiresRewarp(p)||p.recipeVersion===1||!p.base;
+  return {source:null,sourceBlob:p.source,points:p.points,previewBase:null,previewResult:null,screenBlob:null,storedBase:fromSource?null:p.base,storedContent:p.content||null,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter',dirty:false};
+}
+async function renderPageImage(p){
+  const e=pageEditor(p,null);return rotate(await filter(await ensureBase(e),e.filter),e.turns);
+}
+function prefetchPage(p){
+  if(!p)return Promise.resolve(null);
+  const known=savedPreview(p);if(known)return Promise.resolve(known);
+  if(previewJobs.has(p))return previewJobs.get(p);
+  const job=(async()=>{
+    const blob=await canvasBlob(await renderPageImage(p),.92);rememberPreview(p,blob);return blob;
+  })().finally(()=>{if(previewJobs.get(p)===job)previewJobs.delete(p)});
+  previewJobs.set(p,job);return job;
+}
+function scheduleAdjacent(e){
+  clearTimeout(preloadTimer);
+  // Sequential, bounded prefetch: at most two neighboring previews; no
+  // full-resolution masters or background work for all pages in a document.
+  if(!Number.isInteger(e.index))return;
+  preloadTimer=setTimeout(async()=>{
+    for(const i of [e.index+1,e.index-1]){
+      if(state.editor!==e||state.screen!=='filter'||e.dirty||working)break;
+      try{await prefetchPage(state.pages[i]);if(state.editor===e&&state.screen==='filter'&&!viewer.animating&&viewer.drag!=='page')syncSwipe()}catch{}
+    }
+  },180);
+}
+async function loadPageEditor(index){
+  const p=state.pages[index];if(!p)throw new Error('Pagina niet gevonden.');
+  const e=pageEditor(p,index);
+  // A stale/corrupt preview must never prevent access to the original.
+  try{
+    const blob=savedPreview(p)||await (previewJobs.get(p)||Promise.resolve(null));
+    if(blob){e.previewResult=await imageFromBlob(blob,PREVIEW_SIDE);e.screenBlob=blob}
+  }catch{previewCache.delete(p)}
+  if(!e.previewResult)e.previewResult=rotate(await filter(await ensureBase(e),e.filter),e.turns);
+  return e;
+}
+function usePreview(e,result,reset=false,blob=null){
+  e.previewResult=result;e.screenBlob=blob;
+  if(reset)viewer.set(result,fullQuad(),false,blob);else viewer.replaceImage(result,blob);
+  // ImageViewer is already encoding the screen raster. Reuse its result
+  // for future swipes/saves; never wait for another large encoding at Save.
+  viewer.encoded?.then(encoded=>{
+    if(encoded&&state.editor===e&&e.previewResult===result){
+      e.screenBlob=encoded;
+      if(!e.dirty&&Number.isInteger(e.index))rememberPreview(state.pages[e.index],encoded);
+    }
+  });
+}
+function mountPageEditor(e){
+  state.editor=e;show('filter');syncPaper();syncFilters();
+  usePreview(e,e.previewResult,true,e.screenBlob);syncSwipe();scheduleAdjacent(e);
+}
+async function editPage(index){await task('Pagina openen…',async()=>{
+  clearEditor();mountPageEditor(await loadPageEditor(index));
 })}
 function syncPaper(){if(state.editor)$('filterPaper').value=state.editor.format}
 $('filterPaper').onchange=()=>{
   const e=state.editor,format=normalizePaper($('filterPaper').value);
-  if(!e||working||format===e.format){syncPaper();return}
+  if(!e||working||viewer.animating||format===e.format){syncPaper();return}
   task('Paginaformaat aanpassen…',async()=>{
     try{
-      const base=await cropPreview(e.source,e.points,format);
-      e.format=format;e.previewBase=base;
+      const base=await cropPreview(await sourceForPreview(e),e.points,format);
+      e.format=format;e.previewBase=base;e.storedBase=null;e.dirty=true;
       await preview(true);
     }finally{syncPaper()}
   });
 };
 function syncFilters(){document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===state.editor.filter)))}
 async function preview(reset=false){
-  const e=state.editor;if(!e?.previewBase)return;
-  e.previewResult=null;
-  const result=rotate(await filter(e.previewBase,e.filter),e.turns);
-  if(state.editor===e&&state.screen==='filter'){e.previewResult=result;if(reset)viewer.set(result);else viewer.replaceImage(result)}
+  const e=state.editor;if(!e)return;
+  const base=await ensureBase(e);e.previewResult=null;
+  const result=rotate(await filter(base,e.filter),e.turns);
+  if(state.editor===e&&state.screen==='filter'){usePreview(e,result,reset);syncSwipe()}
 }
 $('detectAgain').onclick=searchCorners;
 $('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
 $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
   const e=state.editor;detectRequest++;$('cropStatus').hidden=true;$('detectAgain').disabled=false;
-  const points=editor.get(),format=e.previewBase?e.format:state.settings.paper;
+  const points=editor.get(),format=e.index!==null||e.previewResult?e.format:state.settings.paper;
   // The format preference is applied only after the user confirms the
   // free crop. Neither detection nor the corner editor uses it.
   // Prepare only the preview. Full-quality rectification is performed
   // from the original photo at the chosen resolution when exporting PDF.
   e.previewBase=await cropPreview(e.source,points,format);
-  e.format=format;e.points=points;
+  e.format=format;e.points=points;e.storedBase=null;e.dirty=true;
   editor.clear();show('filter');syncPaper();syncFilters();await preview(true)
 });
 $('editCrop').onclick=()=>{
-  if(working||!state.editor)return;
-  state.editor.cropReturn='filter';show('crop');setCrop(state.editor.source,state.editor.points,true);
-  $('cropStatus').hidden=true;$('detectAgain').disabled=false;
+  if(working||viewer.animating||!state.editor)return;
+  return task('Foto openen…',async()=>{
+    const e=state.editor;if(!e.source)e.source=await imageFromBlob(e.sourceBlob,SOURCE_SIDE);
+    e.cropReturn='filter';show('crop');setCrop(e.source,e.points,true);
+    $('cropStatus').hidden=true;$('detectAgain').disabled=false;
+  });
 };
-$('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;syncFilters();await preview()})});
-$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;viewer.zoom=1;viewer.pan={x:0,y:0};viewer.hideZoom();await preview()});
-$('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
+$('filterChoices').addEventListener('click',ev=>{
+  const b=ev.target.closest('button[data-filter]');if(!b||working||viewer.animating||!state.editor||b.dataset.filter===state.editor.filter)return;
+  return task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.dirty=true;syncFilters();await preview()});
+});
+$('rotatePreview').onclick=()=>{if(viewer.animating)return;return task('Pagina draaien…',async()=>{
+  const e=state.editor;if(!e?.previewResult)return;
+  e.turns=(e.turns+1)%4;e.dirty=true;
+  usePreview(e,rotate(e.previewResult,1),true);syncSwipe();
+})};
+$('savePage').onclick=()=>{if(viewer.animating)return;return task('Pagina opslaan…',async()=>{
   const e=state.editor;
+  if(e.index!==null&&!e.dirty){clearEditor();show('home');return}
   // Save the original photo plus a non-destructive recipe and a thumbnail
   // from the preview already on screen. Never rewarp/refilter at save time.
   if(!e.sourceBlob)e.sourceBlob=await e.sourceEncoding||await canvasBlob(e.source,.98);
   if(!e.previewResult)throw new Error('Het scanvoorbeeld is nog niet klaar.');
   const thumb=await canvasBlob(drawScaled(e.previewResult,260,'high'),.82);
-  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,image:thumb,thumb,recipeVersion:1,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:e.format,name:e.name||'',turns:e.turns};
-  if(e.index===null)state.pages.push(p);else state.pages[e.index]=p;
-  const continueScanning=e.index===null&&e.origin==='camera'&&state.scanMode==='multiple';
+  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,image:thumb,thumb,preview:e.screenBlob||null,recipeVersion:1,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:e.format,name:e.name||'',turns:e.turns};
+  if(e.index===null)state.pages.push(p);else{previewCache.delete(state.pages[e.index]);state.pages[e.index]=p}
+  if(p.preview)rememberPreview(p,p.preview);
   invalidatePdf();
   const saved=await persist();
-  if(continueScanning)openCamera('multiple');else{clearEditor();show('home')}
+  clearEditor();show('home');
   message(saved?'Pagina opgeslagen':'Pagina toegevoegd · niet lokaal bewaard');
-});
-async function abandon(){if(working)return;if(state.editor&&await confirm('Bewerking annuleren?','De wijzigingen aan deze pagina worden niet opgeslagen.','Annuleren bevestigen')){clearEditor();show('home')}}
+})};
+async function abandon(){if(working)return;if(state.editor&&(!state.editor.dirty||await confirm('Bewerking annuleren?','De wijzigingen aan deze pagina worden niet opgeslagen.','Annuleren bevestigen'))){clearEditor();show('home')}}
 function cancelCrop(){
   if(working||!state.editor)return;
   const target=state.editor.cropReturn;
@@ -1499,7 +1699,7 @@ function cancelCrop(){
     // existing improved raster, chosen format and filter exactly as they were.
     detectRequest++;editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false;show('filter');return;
   }
-  if(target==='camera'){openCamera(state.scanMode);return}
+  if(target==='camera'){openCamera();return}
   clearEditor();show('home');
 }
 $('cancelCrop').onclick=cancelCrop;$('cancelFilter').onclick=abandon;
@@ -1511,7 +1711,7 @@ function startExport(pages,index=null){
   const docName=state.name.trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=label;$('exportPageCount').textContent=plural(pages.length);
-  $('pdfName').value=filename.replace(/\.pdf$/i,'');$('exportPaper').value='scan';invalidatePdf();
+  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';invalidatePdf();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
 $('exportButton').onclick=()=>startExport(state.pages);
@@ -1542,11 +1742,11 @@ $('sharePdf').onclick=async()=>{
   const {blob,name}=state.pdf,file=new File([blob],name,{type:'application/pdf'});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name})}else{downloadBlob(blob,name);message('Delen is niet beschikbaar. De PDF is gedownload.')}}catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{setScanMenu(false);$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
-$('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
+$('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;previewCache.clear();state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
 const displayModes=['fullscreen','standalone','minimal-ui'].map(mode=>matchMedia('(display-mode: '+mode+')'));
 let installConfirmed=false;
 function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
@@ -1577,7 +1777,7 @@ window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
   try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
-  renderHome();setScanMenu(false);$('scanButton').disabled=false;$('importButton').disabled=false;
+  renderHome();$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }

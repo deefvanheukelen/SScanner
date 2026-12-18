@@ -1,16 +1,28 @@
 import {CameraScanner,cameraErrorMessage} from './camera.js';
-import {CropEditor,ImageViewer} from './crop-editor.js';
-import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp} from './vision.js';
+import {CropEditor,PageSwipeViewer} from './crop-editor.js';
+import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter} from './vision.js';
 import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
 import {readDraft,saveDraft} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
-const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},scanMode:'single',editor:null,pdf:null,exportPages:[],installEvent:null};
+const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.12';
+const APP_VERSION='0.1.13';
 let renameIndex=null;
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
-const viewer=new ImageViewer($('filterStage'),$('filterPreview'),null,$('filterZoomValue'));
+const previewCache=new Map(),previewJobs=new Map();
+let preloadTimer=null;
+const viewer=new PageSwipeViewer($('filterStage'),$('filterPreview'),$('filterZoomValue'),{
+  track:$('filterTrack'),current:$('filterCurrent'),previous:$('filterPrevious'),next:$('filterNext'),
+  canNavigate:direction=>{const e=state.editor;return !working&&state.screen==='filter'&&e?.index!==null&&e?.index!==undefined&&!e.dirty&&e.index+direction>=0&&e.index+direction<state.pages.length},
+  onNavigate:async direction=>{
+    const from=state.editor,index=from.index+direction;
+    const e=await loadPageEditor(index);
+    return ()=>{if(state.editor===from&&state.screen==='filter')mountPageEditor(e)};
+  },
+  onBlocked:()=>{if(state.editor?.dirty)message('Sla de wijzigingen eerst op of annuleer ze.')},
+  onError:()=>message('Pagina kon niet worden geopend.')
+});
 function setCrop(image,points,focused=true){editor.set(image,points,focused,state.editor?.sourceBlob||null)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -18,7 +30,6 @@ function busy(text){$('busyText').textContent=text;$('busy').hidden=false;workin
 function idle(){$('busy').hidden=true;working=false}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
-  setScanMenu(false);
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=name!=='home';$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
@@ -27,7 +38,7 @@ function show(name){
 function persist(){if(!storageAvailable)return Promise.resolve(false);return saveDraft({name:state.name,pages:state.pages}).then(()=>true).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})}
 function readSettings(){try{const s=JSON.parse(localStorage.getItem('sumpel-scan-settings')||'{}');state.settings={auto:s.auto===true,filter:filterNames[s.filter]?s.filter:'auto',paper:normalizePaper(s.paperAfterCrop??(s.paper&&s.paper!=='a4'?s.paper:'original'),'original')}}catch{}}
 function saveSettings(){try{localStorage.setItem('sumpel-scan-settings',JSON.stringify({...state.settings,paperAfterCrop:state.settings.paper}))}catch{}}
-function clearPreview(){viewer.clear()}
+function clearPreview(){clearTimeout(preloadTimer);viewer.clear();$('filterPageNumber').hidden=true}
 function clearEditor(){detectRequest++;state.editor=null;clearPreview();editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false}
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+name);s.append(u);return s}
 function pageButton(label,ico,fn,disabled=false,cls=''){const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;b.className=cls;b.append(icon(ico));b.addEventListener('click',fn);return b}
@@ -62,25 +73,14 @@ function movePage(i,d){const j=i+d;if(j<0||j>=state.pages.length)return;[state.p
 function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
-async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
+async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){previewCache.delete(state.pages[i]);state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
 const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCaptureStart:(busy=true)=>{$('captureButton').disabled=busy},onCapture:(image,quad,sourceBlob)=>beginImage(image,quad,sourceBlob)});
 function setAuto(value){state.settings.auto=value;saveSettings();camera.setAuto(value);$('manualMode').setAttribute('aria-pressed',String(!value));$('autoMode').setAttribute('aria-pressed',String(value));$('autoSetting').checked=value}
-function openCamera(mode='single'){
-  state.scanMode=mode==='multiple'?'multiple':'single';clearEditor();show('camera');
+function openCamera(){
+  clearEditor();show('camera');
   $('cameraPageNumber').textContent=String(state.pages.length+1);setAuto(state.settings.auto);return startCamera()
 }
-function setScanMenu(open){
-  $('scanOptions').hidden=!open;$('scanButton').setAttribute('aria-expanded',String(open));
-}
-$('scanButton').onclick=()=>{if(!working)setScanMenu($('scanOptions').hidden)};
-$('scanSingle').onclick=()=>openCamera('single');
-$('scanMultiple').onclick=()=>openCamera('multiple');
-document.addEventListener('click',ev=>{
-  if(!$('scanOptions').hidden&&!$('scanAction').contains(ev.target))setScanMenu(false);
-});
-document.addEventListener('keydown',ev=>{
-  if(ev.key==='Escape'&&!$('scanOptions').hidden){ev.preventDefault();setScanMenu(false);$('scanButton').focus()}
-});
+$('scanButton').onclick=()=>{if(!working)return openCamera()};
 async function startCamera(){
   const req=++cameraRequest;$('cameraError').hidden=true;$('cameraFrame').hidden=false;$('captureButton').disabled=true;
   try{const ready=await camera.start();if(ready&&req===cameraRequest&&state.screen==='camera')$('captureButton').disabled=false}
@@ -89,7 +89,7 @@ async function startCamera(){
 $('retryCamera').onclick=startCamera;$('manualMode').onclick=()=>setAuto(false);$('autoMode').onclick=()=>setAuto(true);$('captureButton').onclick=()=>camera.capture();
 $('torchButton').onclick=async()=>{try{$('torchButton').setAttribute('aria-pressed',String(await camera.toggleTorch()))}catch{message('Zaklamp niet beschikbaar op dit toestel.')}};
 new ResizeObserver(()=>camera.paint()).observe($('cameraStage'));
-function chooseFile(native=false){setScanMenu(false);const input=$(native?'captureInput':'fileInput');input.value='';input.click()}
+function chooseFile(native=false){const input=$(native?'captureInput':'fileInput');input.value='';input.click()}
 for(const id of ['importButton','cameraImport','cameraGallery'])$(id).onclick=()=>chooseFile();$('nativeCamera').onclick=()=>chooseFile(true);
 for(const id of ['fileInput','captureInput'])$(id).addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;camera.stop();await task('Foto openen…',async()=>{const {image,sourceBlob}=await decodeSource(file);await prepareImage(image,null,sourceBlob)});if(!state.editor&&state.screen==='camera')show('home')});
 async function beginImage(image,quad,sourceBlob=null){
@@ -99,8 +99,9 @@ async function beginImage(image,quad,sourceBlob=null){
 }
 const insetQuad=()=>[{x:.05,y:.05},{x:.95,y:.05},{x:.95,y:.95},{x:.05,y:.95}];
 function prepareImage(image,quad,sourceBlob=null){
+  clearPreview();
   const points=quad||insetQuad(),origin=state.screen==='camera'?'camera':'home';
-  state.editor={source:image,sourceBlob,points,previewBase:null,previewResult:null,filter:state.settings.filter,format:'original',turns:0,index:null,name:'',origin,cropReturn:origin};
+  state.editor={source:image,sourceBlob,points,previewBase:null,previewResult:null,filter:state.settings.filter,format:'original',turns:0,index:null,dirty:true,name:'',origin,cropReturn:origin};
   show('crop');setCrop(image,points,Boolean(quad));
   const e=state.editor;e.sourceEncoding=editor.encoded;
   e.sourceEncoding?.then(blob=>{if(blob&&!e.sourceBlob)e.sourceBlob=blob});
@@ -121,67 +122,159 @@ async function searchCorners(){
   }catch(e){if(request===detectRequest&&state.screen==='crop')message('Randen herkennen niet gelukt. Versleep de hoeken of zijden.')}
   finally{if(request===detectRequest){status.hidden=true;$('detectAgain').disabled=false}}
 }
-async function editPage(index){setScanMenu(false);await task('Pagina openen…',async()=>{
-  const p=state.pages[index],source=await imageFromBlob(p.source,SOURCE_SIDE),format=normalizePaper(p.format),legacy=p.format!==format||requiresRewarp(p)||p.recipeVersion===1||!p.base;
-  const previewBase=legacy?await cropPreview(source,p.points,format):await imageFromBlob(p.base,PREVIEW_SIDE,p.content||null);
-  state.editor={source,sourceBlob:p.source,points:p.points,previewBase,previewResult:null,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter'};
-  show('filter');syncPaper();syncFilters();await preview(true)
+// A saved page keeps its original source. Opening/browsing can reuse the
+// existing screen image without recalculating it or decoding a full camera
+// raster. Older pages are lazily rendered when first encountered.
+function savedPreview(p){
+  if(!p)return null;
+  if(previewCache.has(p))return previewCache.get(p);
+  if(p.format!==normalizePaper(p.format)||requiresRewarp(p)||requiresRefilter(p))return null;
+  return p.preview instanceof Blob?p.preview:p.recipeVersion!==1?p.image:null;
+}
+function rememberPreview(p,blob){
+  if(!blob||!state.pages.includes(p))return;
+  previewCache.delete(p);previewCache.set(p,blob);
+  while(previewCache.size>7)previewCache.delete(previewCache.keys().next().value);
+}
+function adjacentBlob(index){
+  const p=state.pages[index];return p?(savedPreview(p)||p.thumb||p.image):null;
+}
+function syncSwipe(){
+  const index=state.editor?.index,active=Number.isInteger(index);
+  $('filterPageNumber').hidden=!active;
+  if(active)$('filterPageNumber').textContent=(index+1)+' / '+state.pages.length;
+  viewer.setNeighbors(active?adjacentBlob(index-1):null,active?adjacentBlob(index+1):null,active&&state.pages.length>1);
+}
+async function sourceForPreview(e){return e.source||imageFromBlob(e.sourceBlob,2200)}
+async function ensureBase(e){
+  if(e.previewBase)return e.previewBase;
+  e.previewBase=e.storedBase?await imageFromBlob(e.storedBase,PREVIEW_SIDE,e.storedContent||null):await cropPreview(await sourceForPreview(e),e.points,e.format);
+  return e.previewBase;
+}
+function pageEditor(p,index){
+  const format=normalizePaper(p.format),fromSource=p.format!==format||requiresRewarp(p)||p.recipeVersion===1||!p.base;
+  return {source:null,sourceBlob:p.source,points:p.points,previewBase:null,previewResult:null,screenBlob:null,storedBase:fromSource?null:p.base,storedContent:p.content||null,filter:p.filter,format,turns:p.turns||0,index,name:p.name||'',origin:'home',cropReturn:'filter',dirty:false};
+}
+async function renderPageImage(p){
+  const e=pageEditor(p,null);return rotate(await filter(await ensureBase(e),e.filter),e.turns);
+}
+function prefetchPage(p){
+  if(!p)return Promise.resolve(null);
+  const known=savedPreview(p);if(known)return Promise.resolve(known);
+  if(previewJobs.has(p))return previewJobs.get(p);
+  const job=(async()=>{
+    const blob=await canvasBlob(await renderPageImage(p),.92);rememberPreview(p,blob);return blob;
+  })().finally(()=>{if(previewJobs.get(p)===job)previewJobs.delete(p)});
+  previewJobs.set(p,job);return job;
+}
+function scheduleAdjacent(e){
+  clearTimeout(preloadTimer);
+  // Sequential, bounded prefetch: at most two neighboring previews; no
+  // full-resolution masters or background work for all pages in a document.
+  if(!Number.isInteger(e.index))return;
+  preloadTimer=setTimeout(async()=>{
+    for(const i of [e.index+1,e.index-1]){
+      if(state.editor!==e||state.screen!=='filter'||e.dirty||working)break;
+      try{await prefetchPage(state.pages[i]);if(state.editor===e&&state.screen==='filter'&&!viewer.animating&&viewer.drag!=='page')syncSwipe()}catch{}
+    }
+  },180);
+}
+async function loadPageEditor(index){
+  const p=state.pages[index];if(!p)throw new Error('Pagina niet gevonden.');
+  const e=pageEditor(p,index);
+  // A stale/corrupt preview must never prevent access to the original.
+  try{
+    const blob=savedPreview(p)||await (previewJobs.get(p)||Promise.resolve(null));
+    if(blob){e.previewResult=await imageFromBlob(blob,PREVIEW_SIDE);e.screenBlob=blob}
+  }catch{previewCache.delete(p)}
+  if(!e.previewResult)e.previewResult=rotate(await filter(await ensureBase(e),e.filter),e.turns);
+  return e;
+}
+function usePreview(e,result,reset=false,blob=null){
+  e.previewResult=result;e.screenBlob=blob;
+  if(reset)viewer.set(result,fullQuad(),false,blob);else viewer.replaceImage(result,blob);
+  // ImageViewer is already encoding the screen raster. Reuse its result
+  // for future swipes/saves; never wait for another large encoding at Save.
+  viewer.encoded?.then(encoded=>{
+    if(encoded&&state.editor===e&&e.previewResult===result){
+      e.screenBlob=encoded;
+      if(!e.dirty&&Number.isInteger(e.index))rememberPreview(state.pages[e.index],encoded);
+    }
+  });
+}
+function mountPageEditor(e){
+  state.editor=e;show('filter');syncPaper();syncFilters();
+  usePreview(e,e.previewResult,true,e.screenBlob);syncSwipe();scheduleAdjacent(e);
+}
+async function editPage(index){await task('Pagina openen…',async()=>{
+  clearEditor();mountPageEditor(await loadPageEditor(index));
 })}
 function syncPaper(){if(state.editor)$('filterPaper').value=state.editor.format}
 $('filterPaper').onchange=()=>{
   const e=state.editor,format=normalizePaper($('filterPaper').value);
-  if(!e||working||format===e.format){syncPaper();return}
+  if(!e||working||viewer.animating||format===e.format){syncPaper();return}
   task('Paginaformaat aanpassen…',async()=>{
     try{
-      const base=await cropPreview(e.source,e.points,format);
-      e.format=format;e.previewBase=base;
+      const base=await cropPreview(await sourceForPreview(e),e.points,format);
+      e.format=format;e.previewBase=base;e.storedBase=null;e.dirty=true;
       await preview(true);
     }finally{syncPaper()}
   });
 };
 function syncFilters(){document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===state.editor.filter)))}
 async function preview(reset=false){
-  const e=state.editor;if(!e?.previewBase)return;
-  e.previewResult=null;
-  const result=rotate(await filter(e.previewBase,e.filter),e.turns);
-  if(state.editor===e&&state.screen==='filter'){e.previewResult=result;if(reset)viewer.set(result);else viewer.replaceImage(result)}
+  const e=state.editor;if(!e)return;
+  const base=await ensureBase(e);e.previewResult=null;
+  const result=rotate(await filter(base,e.filter),e.turns);
+  if(state.editor===e&&state.screen==='filter'){usePreview(e,result,reset);syncSwipe()}
 }
 $('detectAgain').onclick=searchCorners;
 $('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
 $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
   const e=state.editor;detectRequest++;$('cropStatus').hidden=true;$('detectAgain').disabled=false;
-  const points=editor.get(),format=e.previewBase?e.format:state.settings.paper;
+  const points=editor.get(),format=e.index!==null||e.previewResult?e.format:state.settings.paper;
   // The format preference is applied only after the user confirms the
   // free crop. Neither detection nor the corner editor uses it.
   // Prepare only the preview. Full-quality rectification is performed
   // from the original photo at the chosen resolution when exporting PDF.
   e.previewBase=await cropPreview(e.source,points,format);
-  e.format=format;e.points=points;
+  e.format=format;e.points=points;e.storedBase=null;e.dirty=true;
   editor.clear();show('filter');syncPaper();syncFilters();await preview(true)
 });
 $('editCrop').onclick=()=>{
-  if(working||!state.editor)return;
-  state.editor.cropReturn='filter';show('crop');setCrop(state.editor.source,state.editor.points,true);
-  $('cropStatus').hidden=true;$('detectAgain').disabled=false;
+  if(working||viewer.animating||!state.editor)return;
+  return task('Foto openen…',async()=>{
+    const e=state.editor;if(!e.source)e.source=await imageFromBlob(e.sourceBlob,SOURCE_SIDE);
+    e.cropReturn='filter';show('crop');setCrop(e.source,e.points,true);
+    $('cropStatus').hidden=true;$('detectAgain').disabled=false;
+  });
 };
-$('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;syncFilters();await preview()})});
-$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;viewer.zoom=1;viewer.pan={x:0,y:0};viewer.hideZoom();await preview()});
-$('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
+$('filterChoices').addEventListener('click',ev=>{
+  const b=ev.target.closest('button[data-filter]');if(!b||working||viewer.animating||!state.editor||b.dataset.filter===state.editor.filter)return;
+  return task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.dirty=true;syncFilters();await preview()});
+});
+$('rotatePreview').onclick=()=>{if(viewer.animating)return;return task('Pagina draaien…',async()=>{
+  const e=state.editor;if(!e?.previewResult)return;
+  e.turns=(e.turns+1)%4;e.dirty=true;
+  usePreview(e,rotate(e.previewResult,1),true);syncSwipe();
+})};
+$('savePage').onclick=()=>{if(viewer.animating)return;return task('Pagina opslaan…',async()=>{
   const e=state.editor;
+  if(e.index!==null&&!e.dirty){clearEditor();show('home');return}
   // Save the original photo plus a non-destructive recipe and a thumbnail
   // from the preview already on screen. Never rewarp/refilter at save time.
   if(!e.sourceBlob)e.sourceBlob=await e.sourceEncoding||await canvasBlob(e.source,.98);
   if(!e.previewResult)throw new Error('Het scanvoorbeeld is nog niet klaar.');
   const thumb=await canvasBlob(drawScaled(e.previewResult,260,'high'),.82);
-  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,image:thumb,thumb,recipeVersion:1,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:e.format,name:e.name||'',turns:e.turns};
-  if(e.index===null)state.pages.push(p);else state.pages[e.index]=p;
-  const continueScanning=e.index===null&&e.origin==='camera'&&state.scanMode==='multiple';
+  const p={id:e.index===null?(crypto.randomUUID?.()||String(Date.now())):state.pages[e.index].id,source:e.sourceBlob,points:e.points,image:thumb,thumb,preview:e.screenBlob||null,recipeVersion:1,filter:e.filter,filterVersion:FILTER_VERSION,geometryVersion:GEOMETRY_VERSION,format:e.format,name:e.name||'',turns:e.turns};
+  if(e.index===null)state.pages.push(p);else{previewCache.delete(state.pages[e.index]);state.pages[e.index]=p}
+  if(p.preview)rememberPreview(p,p.preview);
   invalidatePdf();
   const saved=await persist();
-  if(continueScanning)openCamera('multiple');else{clearEditor();show('home')}
+  clearEditor();show('home');
   message(saved?'Pagina opgeslagen':'Pagina toegevoegd · niet lokaal bewaard');
-});
-async function abandon(){if(working)return;if(state.editor&&await confirm('Bewerking annuleren?','De wijzigingen aan deze pagina worden niet opgeslagen.','Annuleren bevestigen')){clearEditor();show('home')}}
+})};
+async function abandon(){if(working)return;if(state.editor&&(!state.editor.dirty||await confirm('Bewerking annuleren?','De wijzigingen aan deze pagina worden niet opgeslagen.','Annuleren bevestigen'))){clearEditor();show('home')}}
 function cancelCrop(){
   if(working||!state.editor)return;
   const target=state.editor.cropReturn;
@@ -190,7 +283,7 @@ function cancelCrop(){
     // existing improved raster, chosen format and filter exactly as they were.
     detectRequest++;editor.clear();$('cropStatus').hidden=true;$('detectAgain').disabled=false;show('filter');return;
   }
-  if(target==='camera'){openCamera(state.scanMode);return}
+  if(target==='camera'){openCamera();return}
   clearEditor();show('home');
 }
 $('cancelCrop').onclick=cancelCrop;$('cancelFilter').onclick=abandon;
@@ -202,7 +295,7 @@ function startExport(pages,index=null){
   const docName=state.name.trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=label;$('exportPageCount').textContent=plural(pages.length);
-  $('pdfName').value=filename.replace(/\.pdf$/i,'');$('exportPaper').value='scan';invalidatePdf();
+  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';invalidatePdf();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
 $('exportButton').onclick=()=>startExport(state.pages);
@@ -233,11 +326,11 @@ $('sharePdf').onclick=async()=>{
   const {blob,name}=state.pdf,file=new File([blob],name,{type:'application/pdf'});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name})}else{downloadBlob(blob,name);message('Delen is niet beschikbaar. De PDF is gedownload.')}}catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{setScanMenu(false);$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
-$('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
+$('clearDocument').onclick=async()=>{$('settingsDialog').close();if(state.pages.length&&!(await confirm('Nieuw document starten?','Je huidige scans worden verwijderd. Exporteer eerst je PDF als je die wilt behouden.','Nieuw document')))return;previewCache.clear();state.pages=[];state.name='';invalidatePdf();persist();renderHome();message('Nieuw document gestart')};
 const displayModes=['fullscreen','standalone','minimal-ui'].map(mode=>matchMedia('(display-mode: '+mode+')'));
 let installConfirmed=false;
 function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
@@ -268,7 +361,7 @@ window.addEventListener('pagehide',()=>camera.stop());
 async function init(){
   readSettings();setAuto(state.settings.auto);$('scanButton').disabled=true;$('importButton').disabled=true;
   try{const draft=await Promise.race([readDraft(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),2500))]);if(draft){state.name=draft.name||'';state.pages=(draft.pages||[]).filter(p=>p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))}}catch(e){console.warn(e);storageAvailable=false;$('storageWarning').hidden=false}
-  renderHome();setScanMenu(false);$('scanButton').disabled=false;$('importButton').disabled=false;
+  renderHome();$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }

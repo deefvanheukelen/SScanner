@@ -6,7 +6,7 @@
   "lang": "nl",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "background_color": "#f3f6fa",
   "theme_color": "#176ac4",
   "icons": [
@@ -24,7 +24,6 @@
     }
   ],
   "display_override": [
-    "fullscreen",
     "standalone"
   ]
 }

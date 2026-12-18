@@ -9,7 +9,7 @@ function browser(draft=null,settings=null){
   const nodes=new Map(),docListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
   function element(id=''){
     const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],classList:{add(){}},
-      addEventListener(name,fn){this.listeners[name]=fn},removeAttribute(name){delete this[name]},
+      addEventListener(name,fn){this.listeners[name]=fn},removeEventListener(name,fn){if(this.listeners[name]===fn)delete this.listeners[name]},removeAttribute(name){delete this[name]},
       setAttribute(name,value){this[name]=value},
       replaceChildren(...args){this.children=[];this.append(...args)},
       append(...args){for(const arg of args){this.children.push(arg);arg.parent=this}},
@@ -27,9 +27,10 @@ function browser(draft=null,settings=null){
     el.disabled=/(?:^|\s)disabled(?:\s|$|=)/.test(attrs);nodes.set(id,el)
   }
   // Mock the few parent/child relations used by the app's events.
-  nodes.get('scanAction').append(nodes.get('scanButton'),nodes.get('scanOptions'));
-  nodes.get('scanOptions').append(nodes.get('scanSingle'),nodes.get('scanMultiple'));
-  for(const [stage,raster] of [['cropStage','cropRaster'],['filterStage','filterPreview']])nodes.get(stage).append(nodes.get(raster));
+  nodes.get('cropStage').append(nodes.get('cropRaster'));
+  nodes.get('filterStage').append(nodes.get('filterTrack'));
+  nodes.get('filterTrack').append(nodes.get('filterPrevious'),nodes.get('filterCurrent'),nodes.get('filterNext'));
+  nodes.get('filterCurrent').append(nodes.get('filterPreview'));
   const doc={documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
   const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   if(draft)context.indexedDB={open(){
@@ -59,7 +60,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.12');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.13');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -67,13 +68,10 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   // Settings opens and importing triggers the actual file input.
   nodes.get('menuButton').onclick();assert.equal(nodes.get('settingsDialog').open,true);
   nodes.get('importButton').onclick();assert.equal(nodes.get('fileInput').clicked,true);
-  // Scannen is now a disclosure, not a direct camera action.
+  // Scannen opens the camera directly, without a mode menu.
   assert.equal(nodes.get('cameraScreen').hidden,true);
-  nodes.get('scanButton').onclick();
-  assert.equal(nodes.get('scanOptions').hidden,false);
-  assert.equal(nodes.get('cameraScreen').hidden,true);
-  await nodes.get('scanSingle').onclick();
-  assert.equal(nodes.get('scanOptions').hidden,true);
+  assert.equal(nodes.has('scanOptions'),false);
+  await nodes.get('scanButton').onclick();
   assert.equal(nodes.get('cameraScreen').hidden,false);
   assert.equal(nodes.get('cameraError').hidden,false);
 });
@@ -92,7 +90,7 @@ test('Page overview renames a page and launches single-page and combined PDF exp
   const {context,nodes}=browser({name:'Facturen',pages:[page,{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.12');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.13');
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
   const cards=nodes.get('pageList').children;
@@ -105,26 +103,20 @@ test('Page overview renames a page and launches single-page and combined PDF exp
   const buttons=nodes.get('pageList').children[0].children[1].children[2].children;
   assert.equal(buttons.length,5);
   buttons[4].listeners.click();
-  assert.equal(nodes.get('exportName').textContent,'Factuur december');assert.equal(nodes.get('pdfName').value,'Factuur december');assert.equal(nodes.get('exportPageCount').textContent,'1 pagina');
+  assert.equal(nodes.get('exportName').textContent,'Factuur december');assert.equal(nodes.get('pdfName').value,'Factuur december');assert.equal(nodes.get('exportPageCount').textContent,'1 pagina');assert.equal(nodes.get('exportPaper').value,'a4');
   nodes.get('backButton').onclick();
   nodes.get('exportButton').onclick();
-  assert.equal(nodes.get('exportPageCount').textContent,"2 pagina's");assert.equal(nodes.get('pdfName').value,'Facturen');
+  assert.equal(nodes.get('exportPageCount').textContent,"2 pagina's");assert.equal(nodes.get('pdfName').value,'Facturen');assert.equal(nodes.get('exportPaper').value,'a4');
 });
 
-test('Scan menu opens over the button, closes on Escape or an outside click, and starts the chosen mode',async()=>{
-  const b=await boot(browser()),n=b.nodes;
-  assert.equal(n.get('scanOptions').hidden,true);
-  n.get('scanButton').onclick();assert.equal(n.get('scanButton')['aria-expanded'],'true');
-  b.docListeners.click({target:n.get('scanSingle')});assert.equal(n.get('scanOptions').hidden,false);
-  b.docListeners.click({target:n.get('documentName')});assert.equal(n.get('scanOptions').hidden,true);
-  n.get('scanButton').onclick();b.docListeners.keydown({key:'Escape',preventDefault(){}});
-  assert.equal(n.get('scanOptions').hidden,true);assert.equal(n.get('scanButton').focused,true);
-  n.get('scanButton').onclick();await n.get('scanMultiple').onclick();
-  assert.equal(n.get('cameraScreen').hidden,false);assert.equal(n.get('scanOptions').hidden,true);
+test('One scan button opens the camera directly, without a page-count chooser',async()=>{
+  const b=browser();b.enableCamera();await boot(b);const n=b.nodes;
+  assert.equal(n.has('scanOptions'),false);assert.equal(n.has('scanSingle'),false);assert.equal(n.has('scanMultiple'),false);
+  await n.get('scanButton').onclick();assert.equal(n.get('cameraScreen').hidden,false);
 });
 test('Cancel from a newly captured photo goes directly back to the camera, with no confirmation or saved page',async()=>{
   const b=browser();b.enableCamera();await boot(b);const n=b.nodes;
-  await n.get('scanSingle').onclick();
+  await n.get('scanButton').onclick();
   await n.get('captureButton').onclick();
   assert.equal(n.get('cropScreen').hidden,false);
   assert.equal(n.get('cameraOverlay').hidden,true,'no live crop frame');
@@ -138,28 +130,27 @@ test('Cancel from a newly captured photo goes directly back to the camera, with 
 test('A legacy A4 default becomes Original and square scans stay square until a format is chosen after crop',async()=>{
   const b=browser(null,{paper:'a4',filter:'color'});b.enableCamera();await boot(b);const n=b.nodes;
   n.get('menuButton').onclick();assert.equal(n.get('defaultPaper').value,'original');n.get('closeSettings').onclick();
-  await n.get('scanSingle').onclick();await n.get('captureButton').onclick();
+  await n.get('scanButton').onclick();await n.get('captureButton').onclick();
   n.get('fullImage').onclick();await n.get('confirmCrop').onclick();
   assert.equal(n.get('filterPaper').value,'original');assert.equal(n.get('filterScreen').hidden,false);
-  const image=n.get('filterStage').children[0];assert.equal(image.width,image.height);
+  const image=n.get('filterCurrent').children[0];assert.equal(image.width,image.height);
   n.get('filterPaper').value='a4';n.get('filterPaper').onchange();
   await new Promise(resolve=>setImmediate(resolve));
-  const changed=n.get('filterStage').children[0];assert.ok(changed.height>changed.width);
-  n.get('editCrop').onclick();n.get('fullImage').onclick();n.get('cancelCrop').onclick();
+  const changed=n.get('filterCurrent').children[0];assert.ok(changed.height>changed.width);
+  await n.get('editCrop').onclick();n.get('fullImage').onclick();n.get('cancelCrop').onclick();
   assert.equal(n.get('filterScreen').hidden,false);assert.equal(n.get('filterPaper').value,'a4');
-  assert.equal(n.get('filterStage').children[0],changed,'cancel preserves previous enhanced image');
+  assert.equal(n.get('filterCurrent').children[0],changed,'cancel preserves previous enhanced image');
   assert.ok(!n.get('confirmDialog').open);
 });
-test('Multiple page mode saves and returns to camera; one-page mode returns to the overview',async()=>{
+test('Every scan adds a page to the existing document and returns to the overview',async()=>{
   const b=browser(null,{filter:'color'});b.enableCamera();await boot(b);const n=b.nodes;
-  await n.get('scanMultiple').onclick();await n.get('captureButton').onclick();
-  n.get('fullImage').onclick();await n.get('confirmCrop').onclick();await n.get('savePage').onclick();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(n.get('cameraScreen').hidden,false);assert.equal(n.get('cameraPageNumber').textContent,'2');
-  n.get('backButton').onclick();assert.equal(n.get('pageList').children.length,1);
-  await n.get('scanSingle').onclick();await n.get('captureButton').onclick();n.get('fullImage').onclick();
-  await n.get('confirmCrop').onclick();await n.get('savePage').onclick();
-  assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageList').children.length,2);
+  for(let i=1;i<=2;i++){
+    await n.get('scanButton').onclick();
+    assert.equal(n.get('cameraPageNumber').textContent,String(i));
+    await n.get('captureButton').onclick();
+    n.get('fullImage').onclick();await n.get('confirmCrop').onclick();await n.get('savePage').onclick();
+    assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageList').children.length,i);
+  }
 });
 test('Clicking the page image opens the same edit screen as the pencil',async()=>{
   const blob=new Blob(['test'],{type:'image/jpeg'}),page={id:'a',image:blob,source:blob,base:blob,filter:'color',format:'original',turns:0,points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]};
@@ -169,10 +160,10 @@ test('Clicking the page image opens the same edit screen as the pencil',async()=
   assert.equal(thumbnail.children[0].className,'page-thumb');
   assert.equal(card.children[1].children[1].textContent,'Origineel · Origineel');
   await thumbnail.listeners.click();assert.equal(n.get('filterScreen').hidden,false);
-  n.get('editCrop').onclick();n.get('cancelCrop').onclick();
+  await n.get('editCrop').onclick();n.get('cancelCrop').onclick();
   assert.equal(n.get('filterScreen').hidden,false);
 });
-test('PDF export defaults to one Original option which retains each saved page format',()=>{
+test('PDF export has an Original option retaining individual saved page formats',()=>{
   const select=markup.match(/<select id="exportPaper">([\s\S]*?)<\/select>/)[1];
   assert.match(select,/<option value="scan" selected>Origineel<\/option>/);
   assert.equal((select.match(/>Origineel<\/option>/g)||[]).length,1);
@@ -195,7 +186,7 @@ test('An imported photo returns to the overview on cancel; an explicit paper pre
 test('Saving a large photo reuses the already encoded original and performs no additional pixel processing or large JPEG encoding',async()=>{
   const b=browser({name:'',pages:[]},{filter:'color'});b.enableCamera(2800,3600);await boot(b);
   const n=b.nodes;
-  await n.get('scanSingle').onclick();await n.get('captureButton').onclick();
+  await n.get('scanButton').onclick();await n.get('captureButton').onclick();
   n.get('fullImage').onclick();await n.get('confirmCrop').onclick();
   const priorReads=b.pixelReads.length,priorEncodes=b.encodes.length;
   await n.get('savePage').onclick();
@@ -213,4 +204,40 @@ test('Saving a large photo reuses the already encoded original and performs no a
   assert.equal(restored.nodes.get('pageList').children.length,1,'recipe-only page survives reload');
   await restored.nodes.get('pageList').children[0].children[0].listeners.click();
   assert.equal(restored.nodes.get('filterScreen').hidden,false,'restored recipe can be edited');
+});
+
+test('Mixed-format PDF keeps each page format, and changing a page format is reflected upon export',async()=>{
+  const blob=new Blob(['page'],{type:'image/jpeg'}),q=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
+  const p={id:'a',source:blob,image:blob,thumb:blob,preview:blob,recipeVersion:1,filter:'color',format:'a4',geometryVersion:2,turns:0,points:q};
+  const b=await boot(browser({pages:[p,{...p,id:'b',format:'a5'}]})),n=b.nodes;
+  n.get('exportButton').onclick();assert.equal(n.get('exportPaper').value,'scan');
+  n.get('backButton').onclick();
+  await n.get('pageList').children[1].children[0].listeners.click();
+  n.get('filterPaper').value='a3';n.get('filterPaper').onchange();
+  await new Promise(resolve=>setImmediate(resolve));await n.get('savePage').onclick();
+  n.get('pageList').children[1].children[1].children[2].children[4].listeners.click();
+  assert.equal(n.get('exportPaper').value,'a3');
+});
+test('Distributed HTML swipes from page 3 to 4 and back, without changing edited data or starting camera',async()=>{
+  const q=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
+  const pages=Array.from({length:5},(_,i)=>{const blob=new Blob(['page'+i],{type:'image/jpeg'});return {id:String(i),source:blob,image:blob,thumb:blob,preview:blob,recipeVersion:1,filter:'color',format:'original',geometryVersion:2,turns:0,points:q}});
+  const b=await boot(browser({pages})),n=b.nodes;
+  const stage=n.get('filterStage'),track=n.get('filterTrack');
+  const touch=(name,x,y=300)=>stage.listeners[name]({changedTouches:[{identifier:1,clientX:x,clientY:y}],preventDefault(){}});
+  const settle=async()=>{if(track.listeners.transitionend)track.listeners.transitionend({target:track,propertyName:'transform'});await new Promise(resolve=>setImmediate(resolve));};
+  await n.get('pageList').children[2].children[0].listeners.click();
+  assert.equal(n.get('filterPageNumber').textContent,'3 / 5');
+  touch('touchstart',320);touch('touchmove',190);
+  assert.equal(track.style.transform,'translate3d(-130px,0,0)');
+  touch('touchend',190);assert.match(track.style.transition,/cubic-bezier/);
+  assert.equal(n.get('filterPageNumber').textContent,'3 / 5');await settle();
+  assert.equal(n.get('filterPageNumber').textContent,'4 / 5');assert.equal(track.style.transform,'translate3d(0px,0,0)');
+  touch('touchstart',70);touch('touchmove',210);touch('touchend',210);await settle();
+  assert.equal(n.get('filterPageNumber').textContent,'3 / 5');
+  assert.equal(n.get('cameraScreen').hidden,true);
+  await n.get('rotatePreview').onclick();
+  touch('touchstart',320);touch('touchmove',150);touch('touchend',150);await settle();
+  assert.equal(n.get('filterPageNumber').textContent,'3 / 5','unsaved edits protected');
+  assert.match(n.get('toast').textContent,/Sla de wijzigingen/);
+  assert.equal(b.writes.length,0);
 });

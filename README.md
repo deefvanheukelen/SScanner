@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.12
+# Sumpel Scanner — versie 0.1.13
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -17,10 +17,10 @@ eigen pictogram, niet het officiële Sumpel-logo.
    wanneer de browser erom vraagt.
 5. Tik op **App installeren** op het startscherm. Als Chrome een installatievenster
    aanbiedt, bevestig je dit. Zo niet, volg de instructies voor het browsermenu.
-   Open de app daarna via het app-icoon. Het manifest vraagt om fullscreen;
-   als de browser dat niet ondersteunt volgt de standalone-weergave. Android en
-   iOS kunnen zelf systeemnavigatie of een statusbalk blijven tonen. Exporteer
-   belangrijke scans voordat je een bestaande installatie verwijdert.
+   Open de app daarna via het app-icoon. Het manifest vraagt om standalone-
+   weergave: geen adresbalk, maar de systeemnavigatie blijft bereikbaar.
+   Sluit en heropen een oudere installatie om de manifest-update te ontvangen.
+   Exporteer belangrijke scans voordat je een bestaande installatie verwijdert.
 
 Er is geen PHP, database op de server, API-sleutel, CDN, Node.js-runtime of
 build-stap nodig. Alle benodigde JavaScript en CSS worden meegeleverd.
@@ -35,7 +35,7 @@ cameratoegang: gebruik HTTPS via hosting.
 
 ## Testen op je smartphone
 
-1. Tik **Scannen** en kies **Eén pagina** of **Meerdere pagina's**.
+1. Tik **Scannen**. De camera opent direct.
    Houd een blad op een contrasterende achtergrond met
    alle vier de hoeken in beeld. De camera toont geen uitsnijkader; de
    interne randdetectie blijft actief voor automatische opname.
@@ -61,14 +61,18 @@ cameratoegang: gebruik HTTPS via hosting.
    geplaatst, met witte opvulling waar nodig. Een ander standaardformaat
    kan in de instellingen voor na het bevestigen van de crop gekozen worden. Ook hier kun je knijpen
    en verschuiven. Probeer Auto, Origineel, Grijs en Zwart-wit; draai de scan indien nodig.
-5. Tik **Opslaan**. Bij één pagina keer je terug naar het overzicht; bij meerdere
-   pagina's opent de camera opnieuw totdat je via de terugpijl teruggaat.
-   Gebruik de pijlen in het overzicht om de volgorde te wijzigen; tik op de
-   foto of het potlood om de bewerking opnieuw te openen. Tik op
-   de paginanaam om deze te wijzigen.
+5. Tik **Opslaan**. De scan wordt aan het huidige document toegevoegd en je
+   keert terug naar het overzicht. Tik opnieuw op Scannen voor een volgende
+   pagina. Via de foto of het potlood open je een pagina. Swipe bij 100% zoom
+   links of rechts door de opgeslagen pagina's; zoom je in, dan verschuift
+   een sleepbeweging alleen de foto. De paginateller toont de positie.
+   Sla onbewaarde bewerkingen eerst op of annuleer ze. Gebruik de pijlen
+   in het overzicht voor de volgorde en tik op de naam om die te wijzigen.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
    **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
-   en formaat (standaard Origineel: het opgeslagen formaat van iedere pagina). Hoog verwerkt de bronfoto rechtstreeks
+   en het voorgeselecteerde formaat. Bij één formaat, zoals A4, selecteert de
+   app dit automatisch; bij gemengde formaten behoudt Origineel de vorm
+   van iedere pagina. Hoog verwerkt de bronfoto rechtstreeks
    voor maximaal circa 300 dpi op A4; Normaal maximaal circa 150 dpi en Compact
    circa 100 dpi. De werkelijke resolutie (pixels en dpi) staat na exporteren op
    het scherm. Bij een kleine bron worden geen pixels kunstmatig toegevoegd.
@@ -140,7 +144,7 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   1800 pixels voor de gecorrigeerde schermpreview en 3508 pixels lange zijde
   voor een hoogwaardige PDF rechtstreeks uit de bron. Nieuwe pagina’s bewaren
   de originele foto, uitsnede, rotatie en filterinstellingen met een kleine miniatuur
-  in plaats van drie grote JPEG-versies. Camerakwaliteit hangt bovendien af van
+  en (als al beschikbaar) een gecodeerde schermpreview voor snel bladeren. Camerakwaliteit hangt bovendien af van
   de browser en het toestel. PDF-export heeft drie resolutie-/compressieprofielen.
 - Randdetectie en automatische opname zijn heuristisch. Witte bladen op een witte
   tafel, schaduwen, gevouwen documenten en weinig contrast kunnen onjuiste of
@@ -149,13 +153,35 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 64 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 68 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.13
+
+- De export selecteert automatisch het gekozen papierformaat van de pagina
+  (of van alle pagina's als ze hetzelfde formaat hebben). Bij gemengde
+  formaten behoudt de optie Origineel de afzonderlijke paginaformaten.
+- De PWA gebruikt standalone in plaats van fullscreen, zodat de eigen
+  navigatie van Android rechtstreeks bereikbaar blijft. De app benut het
+  beschikbare venster en respecteert de systeemranden.
+- Eén knop Scannen opent rechtstreeks de camera. Iedere opgeslagen scan
+  wordt aan hetzelfde document toegevoegd en toont daarna het overzicht.
+- In de preview van opgeslagen pagina's kan de gebruiker links/rechts
+  swipen bij 100% zoom. De aangrenzende preview schuift mee met de vinger,
+  de overgang loopt vloeiend verder vanaf de loslaatpositie, met
+  paginateller. Een tweede vinger annuleert de swipe; ingezoomde beelden
+  blijven versleepbaar. Aan het einde van het document is geen wrap-around.
+- Naburige previews worden vooraf geladen en al aanwezige JPEG-previews
+  hergebruikt. Oudere pagina's worden pas wanneer nodig uit hun bronfoto opgebouwd.
+  Er is geen extra grote beeldbewerking bij opslaan; de PDF-kwaliteit
+  blijft gebaseerd op de bronfoto.
+- Bij onopgeslagen wijzigingen wordt bladeren geblokkeerd tot de gebruiker
+  opslaat of annuleert, om onbedoeld verlies of stille opslag te voorkomen.
 
 ## Wijzigingen 0.1.12
 

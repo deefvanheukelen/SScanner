@@ -181,3 +181,58 @@ test('Skewed edge stays parallel, clamps at image and quad boundaries, and a sec
     v.clear();
   }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
 });
+
+test('Page carousel follows the finger, eases from release position, and commits only after transition',async()=>{
+  const {PageSwipeViewer}=await import('../js/crop-editor.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
+  globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
+  try{
+    const {stage,raster,image,touch,zoomLabel}=mockElements(),events=new Map(),track={style:{},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k)}};
+    const side=()=>({hidden:true,removeAttribute(k){delete this[k]}});
+    let commits=[],prepared=[];
+    const v=new PageSwipeViewer(stage,raster,zoomLabel,{track,current:stage,previous:side(),next:side(),canNavigate:()=>true,onNavigate:async direction=>{prepared.push(direction);return()=>commits.push(direction)}});
+    const blob=new Blob(['page'],{type:'image/jpeg'});
+    v.set(image);v.setNeighbors(blob,blob,true);
+    touch('touchstart',[[1,320,300]]);touch('touchmove',[[1,220,300]]);
+    assert.equal(v.offset,-100);assert.equal(track.style.transition,'none');
+    touch('touchend',[[1,220,300]]);assert.equal(v.offset,-390);assert.deepEqual(commits,[]);assert.deepEqual(prepared,[1]);
+    assert.match(track.style.transition,/cubic-bezier/);
+    events.get('transitionend')({target:track,propertyName:'transform'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(commits,[1]);assert.equal(v.offset,0);assert.equal(v.animating,false);
+    // A diagonal/vertical swipe remains on the current page.
+    touch('touchstart',[[1,300,200]]);touch('touchmove',[[1,270,440]]);touch('touchend',[[1,270,440]]);
+    await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(commits,[1]);
+    // Pinch cancels a page drag. After zooming, horizontal movement pans.
+    touch('touchstart',[[1,300,300]]);touch('touchmove',[[1,250,300]]);
+    assert.equal(v.offset,-50);
+    touch('touchstart',[[2,150,300]]);assert.equal(v.offset,0);
+    touch('touchmove',[[2,70,300]]);touch('touchend',[[1,250,300],[2,70,300]]);
+    assert.ok(v.zoom>1.015);
+    touch('touchstart',[[1,300,300]]);touch('touchmove',[[1,140,300]]);assert.equal(v.drag,'pan');
+    touch('touchend',[[1,140,300]]);assert.deepEqual(commits,[1]);assert.equal(v.offset,0);
+    v.clear();
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+});
+
+test('Page carousel cancels short or cancelled drags and never wraps at the first page',async()=>{
+  const {PageSwipeViewer}=await import('../js/crop-editor.js');
+  const previous={ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame};
+  globalThis.ResizeObserver=class{observe(){}};globalThis.requestAnimationFrame=()=>1;
+  try{
+    const {stage,raster,image,touch,zoomLabel}=mockElements(),events=new Map(),track={style:{},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k)}};
+    const side=()=>({hidden:true,removeAttribute(k){delete this[k]}});
+    let navigations=0;
+    const v=new PageSwipeViewer(stage,raster,zoomLabel,{track,current:stage,previous:side(),next:side(),canNavigate:dir=>dir===1,onNavigate:async()=>{navigations++;return()=>{}}});
+    const settle=async()=>{events.get('transitionend')?.({target:track,propertyName:'transform'});await new Promise(resolve=>setImmediate(resolve));};
+    v.set(image);v.setNeighbors(null,new Blob(['next'],{type:'image/jpeg'}),true);
+    touch('touchstart',[[1,100,300]]);touch('touchmove',[[1,280,300]]);
+    assert.ok(v.offset>0&&v.offset<180,'resistance at boundary');
+    touch('touchend',[[1,280,300]]);await settle();assert.equal(navigations,0);assert.equal(v.offset,0);
+    touch('touchstart',[[1,300,300]]);touch('touchmove',[[1,274,300]]);
+    touch('touchend',[[1,274,300]]);await settle();assert.equal(navigations,0);assert.equal(v.offset,0);
+    touch('touchstart',[[1,300,300]]);touch('touchmove',[[1,120,300]]);
+    touch('touchcancel',[[1,120,300]]);await settle();assert.equal(navigations,0);assert.equal(v.offset,0);
+    v.clear();
+  }finally{for(const [k,v] of Object.entries(previous))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+});

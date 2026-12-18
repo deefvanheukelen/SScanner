@@ -30,15 +30,15 @@ export function magnifierGeometry(w,h,corner){
 // canvas is mounted directly while its blob is prepared, no second rendering
 // canvas and no device-pixel-ratio calculation for the photo itself.
 export class ImageViewer {
-  constructor(stage,raster,overlay=null,zoomLabel=null){
-    Object.assign(this,{stage,raster,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
+  constructor(stage,raster,overlay=null,zoomLabel=null,rasterHost=stage){
+    Object.assign(this,{stage,raster,rasterHost,zoomLabel,zoomTimer:null,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
     this.focusPoints=this.points;
     stage.style.touchAction='none';
     // Native TouchEvents cover Android browsers/PWAs; mouse/pen are separate.
     this.touchMode='ontouchstart' in globalThis || (globalThis.navigator?.maxTouchPoints||0)>0;
     for(const [name,handler] of [['touchstart','down'],['touchmove','move'],['touchend','up'],['touchcancel','up']]){
       stage.addEventListener(name,e=>{if(!this.image)return;e.preventDefault();
-        for(const t of e.changedTouches)this[handler]({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,preventDefault(){},nativeTouch:true});
+        for(const t of e.changedTouches)this[handler]({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,preventDefault(){},nativeTouch:true,cancelled:name==='touchcancel'});
       },{passive:false});
     }
     for(const [name,handler] of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
@@ -84,7 +84,7 @@ export class ImageViewer {
     // The existing source canvas already has real pixels. Place it directly
     // on screen until the decoded native IMG is ready (no blank transition).
     this.display=image;image.classList.add('bitmap-layer');
-    this.stage.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
+    this.rasterHost.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
     // A captured fallback canvas must be JPEG-encoded once anyway. Reuse
     // this same encoding for persistence, even if the viewer is closed.
     let finish;
@@ -169,6 +169,108 @@ export class ImageViewer {
     this.drawOverlay(ctx,w,h,r);
   }
   drawOverlay(){}
+}
+
+// A three-panel carousel. The current ImageViewer remains responsible for
+// pinch zoom and panning; only a one-finger horizontal drag at fit size moves
+// the track. Both neighboring images are mounted before the gesture starts.
+export class PageSwipeViewer extends ImageViewer {
+  constructor(stage,raster,zoomLabel,{track,current,previous,next,onNavigate,onBlocked,onError,canNavigate}){
+    super(stage,raster,null,zoomLabel,current);
+    Object.assign(this,{track,previous,next,onNavigate,onBlocked,onError,canNavigate,neighbors:{},offset:0,animating:false,swipeSerial:0,finishAnimation:null,swipeEnabled:false});
+  }
+  setNeighbors(previous,next,enabled=true){
+    this.swipeEnabled=enabled;
+    for(const [key,element,blob] of [['previous',this.previous,previous],['next',this.next,next]]){
+      const old=this.neighbors[key];
+      if(old?.blob===blob)continue;
+      if(old?.url)URL.revokeObjectURL(old.url);
+      if(blob){const url=URL.createObjectURL(blob);this.neighbors[key]={blob,url};element.src=url;element.hidden=false}
+      else{delete this.neighbors[key];element.removeAttribute('src');element.hidden=true}
+    }
+  }
+  setOffset(value){this.offset=value;this.track.style.transform='translate3d('+value+'px,0,0)'}
+  stopMotion(){
+    this.swipeSerial++;this.finishAnimation?.();this.finishAnimation=null;this.animating=false;
+    this.track.style.transition='none';this.setOffset(0);this.gesture=null;
+  }
+  clear(){this.stopMotion();this.setNeighbors(null,null,false);super.clear()}
+  down(e){if(!this.animating)super.down(e)}
+  startDrag(pos){
+    if(!this.swipeEnabled||this.zoom>1.015){super.startDrag(pos);return}
+    this.drag='page';this.gesture={start:pos,last:pos,t:performance.now(),axis:null,dx:0};
+    this.track.style.transition='none';
+  }
+  startPinch(){this.track.style.transition='none';this.setOffset(0);this.gesture=null;super.startPinch()}
+  move(e){
+    if(this.drag!=='page'||!this.gesture){super.move(e);return}
+    if(!this.pointers.has(e.pointerId))return;
+    const pos=this.position(e),g=this.gesture;this.pointers.set(e.pointerId,pos);e.preventDefault();
+    const dx=pos.x-g.start.x,dy=pos.y-g.start.y;
+    if(!g.axis&&Math.hypot(dx,dy)>9)g.axis=Math.abs(dx)>Math.abs(dy)*1.12?'x':'y';
+    g.last=pos;g.dx=dx;
+    if(g.axis!=='x')return;
+    const width=this.stage.getBoundingClientRect().width,dir=dx<0?1:-1;
+    const exists=dir===1?this.neighbors.next:this.neighbors.previous;
+    this.setOffset(exists?Math.max(-width,Math.min(width,dx)):Math.max(-width*.18,Math.min(width*.18,dx*.23)));
+  }
+  animateTo(value,duration){
+    this.finishAnimation?.();
+    if(Math.abs(this.offset-value)<.5){this.setOffset(value);return Promise.resolve()}
+    // CSS transition starts at the exact finger position, never at the
+    // initial page position. Only transform is animated (compositor layer).
+    this.track.style.transition='transform '+duration+'ms cubic-bezier(.22,.61,.36,1)';
+    return new Promise(resolve=>{
+      let timer=null;
+      const done=()=>{
+        clearTimeout(timer);this.track.removeEventListener('transitionend',end);
+        if(this.finishAnimation===done)this.finishAnimation=null;
+        resolve();
+      };
+      const end=e=>{if(e.target===this.track&&e.propertyName==='transform')done()};
+      this.finishAnimation=done;this.track.addEventListener('transitionend',end);
+      timer=setTimeout(done,duration+85);this.setOffset(value);
+    });
+  }
+  async finishSwipe(direction){
+    if(this.animating)return;
+    const serial=++this.swipeSerial;this.animating=true;
+    const width=this.stage.getBoundingClientRect().width;
+    if(direction&&(!this.canNavigate?.(direction)||!(direction===1?this.neighbors.next:this.neighbors.previous))){
+      this.onBlocked?.(direction);direction=0;
+    }
+    const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const target=direction?-direction*width:0,duration=reduce?0:Math.max(145,Math.min(260,Math.round(160+90*Math.abs(target-this.offset)/Math.max(1,width))));
+    // Decode the destination concurrently with the transition. Until it is
+    // ready the already mounted neighbor stays centered, never a blank frame.
+    try{
+      const motion=duration?this.animateTo(target,duration):(this.setOffset(target),Promise.resolve());
+      const prepared=direction?this.onNavigate(direction):null;
+      const [,apply]=await Promise.all([motion,prepared]);
+      if(serial!==this.swipeSerial)return;
+      if(direction&&typeof apply==='function'){
+        this.track.style.transition='none';
+        // Replace the center and reset the track in the same rendering frame.
+        this.setOffset(0);apply();
+      }else if(direction){await this.animateTo(0,190)}
+    }catch(error){
+      if(serial!==this.swipeSerial)return;
+      await this.animateTo(0,190);this.onError?.(error);
+    }finally{
+      if(serial===this.swipeSerial){this.track.style.transition='none';this.setOffset(0);this.animating=false}
+    }
+  }
+  up(e){
+    if(this.drag==='page'&&this.gesture&&this.pointers.has(e.pointerId)){
+      const g=this.gesture,w=this.stage.getBoundingClientRect().width,dx=g.dx,elapsed=Math.max(1,performance.now()-g.t);
+      const cancelled=e.cancelled||e.type==='pointercancel'||e.type==='lostpointercapture';
+      const advance=!cancelled&&g.axis==='x'&&(Math.abs(dx)>=w*.22||Math.abs(dx)>40&&Math.abs(dx)/elapsed>.45);
+      this.gesture=null;super.up(e);
+      // A vertical movement or small horizontal drag settles back to center.
+      this.finishSwipe(advance?(dx<0?1:-1):0);return;
+    }
+    super.up(e);
+  }
 }
 
 export class CropEditor extends ImageViewer {
