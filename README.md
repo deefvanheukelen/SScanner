@@ -1,4 +1,4 @@
-# Sumpel Scan — versie 0.1.0
+# Sumpel Scan — versie 0.1.1
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -76,7 +76,11 @@ van het toestel gebruiken als live cameratoegang niet lukt.
 | examples/ | Schuine synthetische testfoto |
 
 De randdetectie werkt met grijswaarden, meerdere drempels, verbonden componenten,
-convexe omhulsels en randsterkte. De correctie gebruikt een projectieve transformatie
+convexe omhulsels, randsterkte en de richting van helderheidsverschillen rond
+de vier paginaranden. Een donkere smartphoneschaduw wordt zo minder snel als
+papier gezien. Automatische opname vereist een hogere betrouwbaarheid en
+stabiele hoeken. Gebruik handmatige opname bij onvoldoende contrast, zeer
+donker papier of wanneer buitenranden onder een schaduw verdwijnen. De correctie gebruikt een projectieve transformatie
 met bilineaire interpolatie. Beeldverbetering schat de plaatselijke helderheid.
 De PDF-writer maakt een PDF 1.4 met JPEG-afbeeldingen, paginaboom en cross-reference-tabel.
 
@@ -104,13 +108,22 @@ moeten blijven).
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: zes Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
-  en bestandsnaam. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
+- Getest: elf Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+  en bestandsnaam, inclusief schaduwscenario’s. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.1
+
+- Detectie van lichte papieren documenten met controle van de helderheid binnen
+  en buiten de contour; donkere schaduwvlakken worden afgewezen.
+- Grotere uitsnij- en filtervoorbeelden met compactere bedieningsknoppen.
+- Automatische opname wacht op stabiele, voldoende zekere paginaranden.
+- Nieuwe service-worker-cacheversie; bestaande lokale scans blijven behouden.
+- De actuele update is nog niet op een echte smartphone getest.
 
 ## Kernalgoritmes zelf testen
 

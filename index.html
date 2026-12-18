@@ -52,13 +52,12 @@
       </div>
     </section>
     <section id="cropScreen" class="screen editor-screen" hidden>
-      <div class="editor-instructions"><h2>Controleer de paginaranden</h2><p>Sleep de vier hoeken naar de randen van je document.</p></div>
+      <div class="editor-instructions"><p>Sleep de hoeken naar de randen van je document.</p></div>
       <div id="cropStage" class="crop-stage"><canvas id="cropCanvas" aria-label="Pas de vier uitsnijhoeken aan"></canvas></div>
       <div class="editor-tools"><button id="detectAgain" class="button secondary"><svg><use href="#i-scan"/></svg>Herken randen</button><button id="fullImage" class="button secondary"><svg><use href="#i-expand"/></svg>Hele foto</button></div>
       <div class="bottom-bar two-actions"><button id="cancelCrop" class="button secondary">Annuleren</button><button id="confirmCrop" class="button primary"><svg><use href="#i-check"/></svg>Volgende</button></div>
     </section>
     <section id="filterScreen" class="screen editor-screen" hidden>
-      <div class="editor-instructions"><h2>Verbeter de scan</h2><p>Kies de weergave waarin je document het best leesbaar is.</p></div>
       <div class="preview-stage"><img id="filterPreview" alt="Voorbeeld van de gescande pagina"></div>
       <div class="filter-tools" id="filterChoices" role="group" aria-label="Beeldfilter">
         <button data-filter="auto" aria-pressed="true"><span class="filter-symbol auto-symbol">A</span><span>Auto</span></button>
@@ -86,7 +85,7 @@
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>Installeren op startscherm</button><p id="installHint" class="small-text" hidden></p>
-    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scan 0.1.0 · Alle beeldverwerking gebeurt lokaal.</p>
+    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scan 0.1.1 · Alle beeldverwerking gebeurt lokaal.</p>
   </div></dialog>
   <dialog id="confirmDialog"><div class="dialog-header"><h2 id="confirmTitle">Bevestigen</h2></div><div class="dialog-body"><p id="confirmMessage"></p><div class="two-actions"><button id="confirmNo" class="button secondary">Annuleren</button><button id="confirmYes" class="button danger solid">Verwijderen</button></div></div></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
