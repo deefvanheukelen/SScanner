@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.4">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.5">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/styles.css?v=0.1.4">
+  <link rel="stylesheet" href="css/styles.css?v=0.1.5">
   <style>
     /* Exact image-workspace dimensions and touch behavior, independent of old cached CSS. */
     #cropScreen:not([hidden]),#filterScreen:not([hidden]){
@@ -22,20 +22,25 @@
     }
     #filterScreen:not([hidden]){grid-template-rows:minmax(0,1fr) auto auto auto}
     #cropStage,#filterStage{position:relative;display:block;width:100%;height:100%;min-height:0;max-width:none;align-self:stretch;margin:0;padding:0;border-radius:0;overflow:hidden;touch-action:none}
-    #cropCanvas,#filterPreview{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;touch-action:none}
+    #cropStage,#filterStage,#cropStage *,#filterStage *{touch-action:none!important}
+    #cropCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;z-index:2}
+    .bitmap-layer{position:absolute;left:0;top:0;max-width:none!important;max-height:none!important;pointer-events:none;user-select:none;-webkit-user-drag:none;object-fit:fill}
+    #cropStatus{z-index:3}
+    .app-version{display:block;color:white;opacity:.85;font-size:13px;font-weight:600;line-height:1.15;margin-top:3px}
+    .title-stack{flex:1;min-width:0}
     #cropScreen .crop-tools,#filterScreen .editor-tools{width:100%;max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-self:stretch;background:white;padding:5px 8px}
     #filterScreen .filter-tools{width:100%;max-width:none;align-self:stretch;background:white;padding:5px 8px 0}
     #cropScreen .crop-tools .button,#filterScreen .editor-tools .button{min-height:44px;font-size:15px}
     #cropScreen .bottom-bar,#filterScreen .bottom-bar{position:static;box-shadow:none;padding-top:5px;gap:6px}
     #cropScreen .bottom-bar .button,#filterScreen .bottom-bar .button{min-height:48px}
   </style>
-  <script type="module" src="js/app.js?v=0.1.4"></script>
+  <script type="module" src="js/v015/app.js"></script>
 </head>
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
     <div class="brand-mark" id="brandMark"><svg><use href="#i-scan"/></svg></div>
-    <h1 id="screenTitle">Sumpel Scanner</h1>
+    <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" aria-label="Instellingen" title="Instellingen"><svg><use href="#i-settings"/></svg></button>
   </header>
   <main>
@@ -70,12 +75,12 @@
       </div>
     </section>
     <section id="cropScreen" class="screen editor-screen" hidden>
-      <div id="cropStage" class="crop-stage"><canvas id="cropCanvas" aria-label="Versleep een hoek of zoom met twee vingers"></canvas><div id="cropStatus" class="crop-status" role="status" hidden></div></div>
+      <div id="cropStage" class="crop-stage"><img id="cropRaster" class="bitmap-layer" alt="" hidden><canvas id="cropCanvas" aria-label="Versleep een hoek of zoom met twee vingers"></canvas><div id="cropStatus" class="crop-status" role="status" hidden></div></div>
       <div class="editor-tools crop-tools"><button id="detectAgain" class="button secondary">Randen</button><button id="fullImage" class="button secondary">Alles</button></div>
       <div class="bottom-bar two-actions"><button id="cancelCrop" class="button secondary">Annuleren</button><button id="confirmCrop" class="button primary"><svg><use href="#i-check"/></svg>Volgende</button></div>
     </section>
     <section id="filterScreen" class="screen editor-screen" hidden>
-      <div id="filterStage" class="preview-stage"><canvas id="filterPreview" aria-label="Voorbeeld van de gescande pagina"></canvas></div>
+      <div id="filterStage" class="preview-stage"><img id="filterPreview" class="bitmap-layer" alt="Voorbeeld van de gescande pagina" hidden></div>
       <div class="filter-tools" id="filterChoices" role="group" aria-label="Beeldfilter">
         <button data-filter="auto" aria-pressed="true"><span class="filter-symbol auto-symbol">A</span><span>Auto</span></button>
         <button data-filter="color" aria-pressed="false"><span class="filter-symbol color-symbol">A</span><span>Origineel</span></button>
@@ -102,7 +107,7 @@
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.4 · Alle beeldverwerking gebeurt lokaal.</p>
+    <hr><button id="clearDocument" class="button danger full"><svg><use href="#i-trash"/></svg>Nieuw document</button><p class="small-text">Sumpel Scanner 0.1.5 · Alle beeldverwerking gebeurt lokaal.</p>
   </div></dialog>
   <dialog id="installDialog"><div class="dialog-header"><h2>App installeren</h2><button id="closeInstall" class="icon-button dark" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body">
     <p><strong>Android (Chrome)</strong><br>Open het menu ⋮ en kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</p>

@@ -1,4 +1,4 @@
-import {detect,drawScaled} from './images.js?v=0.1.4';
+import {detect,drawScaled} from './images.js';
 // Owns the media stream and the low-resolution live detection loop.
 export class CameraScanner {
   constructor({video,overlay,status,onCapture,onTorch}){
@@ -32,7 +32,7 @@ export class CameraScanner {
           const sharp=result.sharpness>18;
           if(!stable||!reliable||!sharp||!this.stableSince)this.stableSince=now;
           this.quad=quad;this.quadAt=now;this.paint();
-          this.status(this.auto?(!reliable?'Randen onzeker · maak handmatig een foto':sharp?(now-this.stableSince>550?'Blijf stilhouden…':'Houd je smartphone stil'):'Beeld lijkt onscherp'):'Randen herkend · neem een foto');
+          this.status(this.auto?(!reliable?'Randen onzeker · maak handmatig een foto':sharp?(now-this.stableSince>550?'Blijf stilhouden…':'Houd je smartphone stil'):'Beeld lijkt onscherp'):(reliable?'Randen herkend · neem een foto':'Controleer de randen · neem een foto'));
           if(this.auto&&reliable&&stable&&sharp&&now-this.stableSince>1500){this.capture();return}
         }else{this.quad=null;this.quadAt=0;this.stableSince=0;this.paint();this.status('Zoek een duidelijke achtergrond en alle hoeken')}
       }

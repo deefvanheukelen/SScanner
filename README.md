@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.4
+# Sumpel Scanner — versie 0.1.5
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -71,14 +71,14 @@ van het toestel gebruiken als live cameratoegang niet lukt.
 | --- | --- |
 | index.html | Semantische schermen, invoer en SVG-interfacepictogrammen |
 | css/styles.css | Gedeelde kleurvariabelen, knoppen, kaarten en responsive layout |
-| js/app.js | Applicatiestand, navigatie, pagina's, instellingen en feedback |
-| js/camera.js | Camerastream, live randdetectie, overlay, automatische opname |
-| js/crop-editor.js | Touchbediening van hoeken, vergrootglas en visualisatie |
-| js/vision.js | Herbruikbare beeldalgoritmes, zuivere JavaScript-functies |
-| js/vision-worker.js | Achtergrondthread voor zware beeldverwerking |
-| js/images.js | Canvas, beelddecodering, JPEG, rotatie en worker-client |
-| js/storage.js | Lokale conceptopslag met IndexedDB |
-| js/pdf.js | Multipagina-PDF-export, JPEG-compressie en bestandsnaam |
+| js/v015/app.js | Applicatiestand, navigatie, pagina's, instellingen en feedback |
+| js/v015/camera.js | Camerastream, live randdetectie, overlay, automatische opname |
+| js/v015/crop-editor.js | Touchbediening van hoeken, vergrootglas en visualisatie |
+| js/v015/vision.js | Herbruikbare beeldalgoritmes, zuivere JavaScript-functies |
+| js/v015/vision-worker.js | Achtergrondthread voor zware beeldverwerking |
+| js/v015/images.js | Canvas, beelddecodering, JPEG, rotatie en worker-client |
+| js/v015/storage.js | Lokale conceptopslag met IndexedDB |
+| js/v015/pdf.js | Multipagina-PDF-export, JPEG-compressie en bestandsnaam |
 | manifest.webmanifest | PWA-metadata |
 | sw.js | Service worker voor offline gebruik |
 | icons/ | Voorlopige scanner-appiconen |
@@ -96,12 +96,14 @@ De PDF-writer maakt een PDF 1.4 met JPEG-afbeeldingen, paginaboom en cross-refer
 
 Er is bewust geen externe OpenCV.js- of jsPDF-dependency toegevoegd: deze eerste
 versie is compact, zelfvoorzienend en volledig offline na een succesvolle cache.
-Bij toekomstige updates verhoog je de versie in sw.js, package.json, de
-HTML-versie en alle versiequery's in HTML en JavaScript-imports. De cache bevat
-exact dezelfde versie-URL's, zodat een oudere actieve service worker geen oude
-code voor een nieuwe URL kan teruggeven. Als de browser een oude versie behoudt, sluit de PWA en open
-ze opnieuw, of wis alleen de sitecache (niet de sitegegevens als scans behouden
-moeten blijven).
+Vanaf 0.1.5 heeft elke release een eigen runtime-map (hier: js/v015).
+Upload de mapstructuur ongewijzigd naar GitHub. Het versienummer linksboven
+op het startscherm komt uit de daadwerkelijk geladen app.js, niet uit de HTML.
+Bij toekomstige updates wordt een nieuwe runtime-map aangemaakt en worden
+index.html, sw.js en package.json bijgewerkt. Dit voorkomt dat de browser
+oude modules combineert met een nieuw scherm. Sluit de PWA helemaal en open
+ze opnieuw als het oude versienummer nog zichtbaar is. Wis geen sitegegevens:
+daar kunnen lokaal opgeslagen scans in staan.
 
 ## Privacy, beperkingen en teststatus
 
@@ -120,13 +122,34 @@ moeten blijven).
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 27 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 30 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.5
+
+- Beide previews gebruiken een zelfstandig, echt bitmap-element: de reeds
+  aanwezige broncanvas is onmiddellijk zichtbaar. Zodra een JPEG is gedecodeerd
+  vervangt een native IMG de canvas. De uitsnijhoeken en loep worden apart
+  getekend; het filtervoorbeeld gebruikt geen extra weergavecanvas.
+- Native touchstart/touchmove/touchend met uitgeschakelde browsergebaren in
+  beide beeldruimtes; pinch, pan en handmatige hoekcorrectie blijven gescheiden.
+- Vergrootglas met diameter tot 72% van de schermbreedte (max. 290 CSS-pixels).
+- Versie zichtbaar op het startscherm; unieke runtime-map js/v015 voorkomt
+  vermenging met gecachte modules uit oudere versies.
+- Randdetectie combineert buitencontouren met rechtstreeks zoeken naar
+  doorlopende lijnen, controleert helderheidsverschillen verder van de rand
+  om gedrukte kaders te negeren en zoekt zwakkere onderbroken randen.
+  Randen vlak tegen de foto worden niet als veilige automatische opname beschouwd.
+- Bij twee aangeleverde verlaagde-resolutie camera-screenshots is het eerste
+  buitenkader veel vollediger gevonden; het binnenkader in het tweede voorbeeld
+  is afgewezen. Deze persoonlijke beelden zijn niet in de distributie opgenomen.
+- Alle 30 tests geslaagd; de beeldverwerking en JPEG's zijn ook lokaal getest.
+  Een daadwerkelijke Android/PWA-browsertest is nog niet uitgevoerd.
 
 ## Wijzigingen 0.1.4
 

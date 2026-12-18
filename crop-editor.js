@@ -1,4 +1,4 @@
-import {fullQuad,validQuad} from './vision.js?v=0.1.4';
+import {fullQuad,validQuad} from './vision.js';
 
 // View-only transform. It never warps or reduces the original photo.
 export function cropViewport(w,h,iw,ih,points,focused=true,zoom=1,pan={x:0,y:0}){
@@ -21,20 +21,30 @@ export function cropViewport(w,h,iw,ih,points,focused=true,zoom=1,pan={x:0,y:0})
   return {x:shifted(w,dw,baseX,pan.x),y:shifted(h,dh,baseY,pan.y),w:dw,h:dh,scale,pad,baseX,baseY};
 }
 export function magnifierGeometry(w,h,corner){
-  const radius=Math.min(126,w*.32,h*.30),gap=8;
-  return {radius,x:corner.x<w/2?w-radius-gap:radius+gap,
+  const radius=Math.min(145,w*.36,h*.34),gap=8;
+  return {radius,x:Math.max(radius+gap,Math.min(w-radius-gap,w/2)),
     y:corner.y<h/2?h-radius-gap:radius+gap,zoom:8};
 }
-// A stage owns layout; the backing canvas may never determine its size.
+
+// The raster is a real image element at its natural resolution. A source
+// canvas is mounted directly while its blob is prepared, no second rendering
+// canvas and no device-pixel-ratio calculation for the photo itself.
 export class ImageViewer {
-  constructor(canvas,stage=canvas.parentElement){
-    Object.assign(this,{canvas,stage,ctx:canvas.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null});
+  constructor(stage,raster,overlay=null){
+    Object.assign(this,{stage,raster,canvas:overlay,ctx:overlay?.getContext('2d'),image:null,points:fullQuad(),focused:false,zoom:1,pan:{x:0,y:0},revision:0,drag:null,pointers:new Map(),pinch:null,frame:null,rect:null,display:null,url:null,generation:0});
     this.focusPoints=this.points;
-    canvas.style.touchAction='none';
-    canvas.addEventListener('pointerdown',e=>this.down(e));
-    canvas.addEventListener('pointermove',e=>this.move(e));
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>this.up(e));
-    canvas.addEventListener('wheel',e=>{
+    stage.style.touchAction='none';
+    // Native TouchEvents cover Android browsers/PWAs; mouse/pen are separate.
+    this.touchMode='ontouchstart' in globalThis || (globalThis.navigator?.maxTouchPoints||0)>0;
+    for(const [name,handler] of [['touchstart','down'],['touchmove','move'],['touchend','up'],['touchcancel','up']]){
+      stage.addEventListener(name,e=>{if(!this.image)return;e.preventDefault();
+        for(const t of e.changedTouches)this[handler]({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,preventDefault(){},nativeTouch:true});
+      },{passive:false});
+    }
+    for(const [name,handler] of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
+      stage.addEventListener(name,e=>{if(e.pointerType==='touch'&&this.touchMode)return;this[handler](e)});
+    }
+    stage.addEventListener('wheel',e=>{
       if(!this.rect)return;
       e.preventDefault();this.revision++;const pos=this.position(e);
       this.zoomAt(this.zoom*Math.exp(-e.deltaY*.002),this.originalAt(pos),pos);
@@ -42,12 +52,44 @@ export class ImageViewer {
     this.resize=new ResizeObserver(()=>this.scheduleDraw());this.resize.observe(stage);
   }
   get(){return this.points.map(p=>({...p}))}
-  set(image,points=fullQuad(),focused=false){
-    this.image=image;this.points=points.map(p=>({...p}));this.drag=null;this.pinch=null;this.pointers.clear();
-    this.focused=focused;this.focusPoints=this.get();this.zoom=1;this.pan={x:0,y:0};this.revision++;this.rect=null;
-    this.draw();this.scheduleDraw();
+  releaseRaster(){
+    if(this.url)URL.revokeObjectURL(this.url);this.url=null;
+    this.raster.removeAttribute('src');this.raster.hidden=true;
+    if(this.display&&this.display!==this.raster)this.display.remove();
+    this.display=null;
   }
-  clear(){this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.pinch=null;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
+  set(image,points=fullQuad(),focused=false){
+    // Reset geometry only for a new image. A selected filter does not reset
+    // pinch/position if replaceImage() is used.
+    this.points=points.map(p=>({...p}));this.drag=null;this.pinch=null;this.pointers.clear();
+    this.focused=focused;this.focusPoints=this.get();this.zoom=1;this.pan={x:0,y:0};this.revision++;this.rect=null;
+    this.replaceImage(image);
+  }
+  replaceImage(image){
+    if(!image||!image.width||!image.height)throw new Error('Geen geldig scanvoorbeeld.');
+    if(image===this.image&&this.display){this.draw();return}
+    const generation=++this.generation;
+    this.releaseRaster();this.image=image;
+    // The existing source canvas already has real pixels. Place it directly
+    // on screen until the decoded native IMG is ready (no blank transition).
+    this.display=image;image.classList.add('bitmap-layer');
+    this.stage.insertBefore(image,this.raster);this.draw();this.scheduleDraw();
+    const commit=blob=>{
+      if(!blob||generation!==this.generation)return;
+      const url=URL.createObjectURL(blob);this.url=url;
+      const loaded=()=>{
+        if(generation!==this.generation)return;
+        this.raster.hidden=false;this.display=this.raster;this.draw();image.remove();
+      };
+      this.raster.onload=loaded;
+      this.raster.onerror=()=>{if(generation===this.generation){this.raster.hidden=true;this.display=image;this.draw()}};
+      this.raster.src=url;
+    };
+    try{image.toBlob(commit,'image/jpeg',.94)}catch{
+      // Direct canvas remains visible when an encoder is unavailable.
+    }
+  }
+  clear(){this.generation++;this.releaseRaster();this.image=null;this.rect=null;this.pointers.clear();this.drag=null;this.pinch=null;if(this.ctx)this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
   position(e){const r=this.stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
   screen(p){return {x:this.rect.x+p.x*this.rect.w,y:this.rect.y+p.y*this.rect.h}}
   originalAt(p){return {x:(p.x-this.rect.x)/this.rect.w,y:(p.y-this.rect.y)/this.rect.h}}
@@ -58,20 +100,23 @@ export class ImageViewer {
     this.zoom=Math.max(fit.scale/base.scale,Math.min(8,zoom));
     const r=this.viewport(box.width,box.height,this.zoom,{x:0,y:0});
     this.pan={x:pos.x-anchor.x*r.w-r.baseX,y:pos.y-anchor.y*r.h-r.baseY};
-    this.draw();
+    // Compute mapping immediately for the next event; paint at most once/frame.
+    this.rect=this.viewport(box.width,box.height);this.scheduleDraw();
   }
   pair(){const [a,b]=this.pointers.values();return {mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}}
   startPinch(){
     const pair=this.pair();this.drag=null;
+    if(this.startPoints)this.points=this.startPoints;
     this.pinch={distance:pair.distance,zoom:this.zoom,anchor:this.originalAt(pair.mid)};
     this.scheduleDraw();
   }
   down(e){
-    if(!this.image||!this.rect||this.pointers.size>=2)return;
+    if(!this.image||!this.rect||this.pointers.size>=2||this.pointers.has(e.pointerId))return;
     const pos=this.position(e);this.pointers.set(e.pointerId,pos);this.revision++;
-    this.canvas.setPointerCapture(e.pointerId);e.preventDefault();
+    if(!e.nativeTouch)try{this.stage.setPointerCapture(e.pointerId)}catch{}
+    e.preventDefault();
     if(this.pointers.size===2){this.startPinch();return}
-    this.startDrag(pos);this.scheduleDraw();
+    this.startPoints=this.get();this.startDrag(pos);this.scheduleDraw();
   }
   startDrag(pos){this.drag='pan';this.last=pos}
   move(e){
@@ -86,24 +131,23 @@ export class ImageViewer {
   }
   up(e){
     if(!this.pointers.delete(e.pointerId))return;
-    this.pinch=null;this.drag=null;
+    this.pinch=null;this.drag=null;this.startPoints=null;
     if(this.pointers.size===1){this.drag='pan';this.last=this.pointers.values().next().value}
-    if(this.canvas.hasPointerCapture(e.pointerId))this.canvas.releasePointerCapture(e.pointerId);
+    if(!e.nativeTouch&&this.stage.hasPointerCapture?.(e.pointerId))this.stage.releasePointerCapture(e.pointerId);
     this.scheduleDraw();
   }
   scheduleDraw(){if(this.frame===null)this.frame=requestAnimationFrame(()=>{this.frame=null;this.draw()})}
   draw(){
-    const c=this.canvas,box=this.stage.getBoundingClientRect(),w=box.width,h=box.height;
-    if(!w||!h||!this.image)return;
-    // Explicit CSS dimensions separate CSS pixels from physical pixels, even
-    // if an older stylesheet is still present or the phone changes orientation.
-    c.style.position='absolute';c.style.inset='0';c.style.width=w+'px';c.style.height=h+'px';c.style.display='block';c.style.objectFit='fill';
-    const dpr=Math.min(globalThis.devicePixelRatio||1,2),cw=Math.max(1,Math.round(w*dpr)),ch=Math.max(1,Math.round(h*dpr));
-    if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;
-    const ctx=this.ctx;ctx.setTransform(cw/w,0,0,ch/h,0,0);ctx.clearRect(0,0,w,h);
+    const box=this.stage.getBoundingClientRect(),w=box.width,h=box.height;
+    if(!w||!h||!this.image||!this.display)return;
     this.rect=this.viewport(w,h);if(!this.rect)return;
     const r=this.rect;this.pan={x:r.x-r.baseX,y:r.y-r.baseY};
-    ctx.drawImage(this.image,r.x,r.y,r.w,r.h);
+    Object.assign(this.display.style,{position:'absolute',left:'0',top:'0',width:r.w+'px',height:r.h+'px',maxWidth:'none',maxHeight:'none',transform:'translate3d('+r.x+'px,'+r.y+'px,0)',display:'block',pointerEvents:'none'});
+    if(!this.canvas)return;
+    const c=this.canvas,dpr=Math.min(globalThis.devicePixelRatio||1,2),cw=Math.max(1,Math.round(w*dpr)),ch=Math.max(1,Math.round(h*dpr));
+    c.style.width=w+'px';c.style.height=h+'px';
+    if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;
+    const ctx=this.ctx;ctx.setTransform(cw/w,0,0,ch/h,0,0);ctx.clearRect(0,0,w,h);
     this.drawOverlay(ctx,w,h,r);
   }
   drawOverlay(){}

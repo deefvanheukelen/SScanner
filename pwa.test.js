@@ -5,7 +5,7 @@ const root=new URL('../',import.meta.url);
 const read=name=>readFile(new URL(name,root),'utf8');
 test('PWA manifest is fullscreen, scoped to the GitHub project and caches the application shell',async()=>{
   const manifest=JSON.parse(await read('manifest.webmanifest'));
-  const html=await read('index.html'),sw=await read('sw.js'),app=await read('js/app.js');
+  const html=await read('index.html'),sw=await read('sw.js'),app=await read('js/v015/app.js');
   const pkg=JSON.parse(await read('package.json'));
   assert.equal(manifest.display,'fullscreen');
   assert.ok(manifest.display_override.includes('standalone'));
@@ -19,12 +19,15 @@ test('PWA manifest is fullscreen, scoped to the GitHub project and caches the ap
   }
   assert.ok(sw.includes('sumpel-scan-v'+pkg.version));
   assert.ok(html.includes('href="manifest.webmanifest?v='+pkg.version+'"'));
-  assert.ok(html.includes('src="js/app.js?v='+pkg.version+'"'));
-  assert.ok(sw.includes('./js/vision.js?v='+pkg.version));
+  assert.ok(html.includes('src="js/v015/app.js"'));
+  assert.ok(app.includes("APP_VERSION='"+pkg.version+"'"));
+  assert.ok(html.includes('id="appVersion"'));
+  for(const name of ['app','camera','crop-editor','images','pdf','storage','vision','vision-worker'])assert.ok(sw.includes('./js/v015/'+name+'.js'));
+  assert.match(html,/<img id="filterPreview"/);
   for(const id of ['installHome','installButton','installDialog','cropStage','filterStage','filterPreview'])assert.ok(html.includes('id="'+id+'"'));
   for(const id of ['cropZoom','cropPlus','cropMinus'])assert.ok(!html.includes('id="'+id+'"'));
   assert.ok(html.includes('minmax(0,1fr) auto auto auto'));
-  assert.ok(app.includes('viewer.set(result)'));
+  assert.ok(app.includes('viewer.replaceImage(result)'));
   assert.ok(app.includes('beforeinstallprompt'));assert.ok(app.includes('appinstalled'));
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);

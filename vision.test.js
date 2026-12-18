@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography} from '../js/vision.js';
-import {buildPdf,safeName} from '../js/pdf.js';
+import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography} from '../js/v015/vision.js';
+import {buildPdf,safeName} from '../js/v015/pdf.js';
 function sample(w=220,h=280){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const left=40-y*.055,right=190-y*.025,top=30+x*.13,bottom=236+x*.09;const paper=x>left&&x<right&&y>top&&y<bottom;const shade=paper?(x>60&&x<150&&y%16<2?45:213+x*.15):50;const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=shade;data[i+3]=255}return {data,width:w,height:h}}
 test('Recognizes an inclined high-contrast document',()=>{const r=detectDocument(sample());assert.ok(r.quad,'document detected');assert.ok(validQuad(r.quad));assert.ok(r.confidence>.56);assert.ok(r.quad[0].x>.1&&r.quad[0].x<.25);assert.ok(r.quad[0].y>.10&&r.quad[0].y<.22);assert.ok(r.quad[2].x>.75&&r.quad[2].y>.80)});
 test('Blank uniform image does not invent page boundaries',()=>{const data=new Uint8ClampedArray(128*128*4).fill(180);assert.equal(detectDocument({data,width:128,height:128}).quad,null)});
@@ -110,4 +110,29 @@ test('Rejects an extremely faint negative shadow rather than a paper edge',()=>{
     const k=(y*width+x)*4;data[k]=data[k+1]=data[k+2]=235-dark+((x*19+y*13)%3-1);data[k+3]=255;
   }
   assert.equal(detectDocument({data,width,height}).quad,null);
+});
+
+// A pale invoice with grid lines and a broad phone shadow: the outer page
+// matters, not the many rectangular cells. No customer imagery is included.
+function invoiceScene({clipped=false}={}){
+  const width=180,height=320,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const l=clipped?-12:17,r=clipped?192:163,top=33+.05*x,bottom=286-.04*x;
+    const inside=x>=l&&x<=r&&y>=top&&y<=bottom;
+    const grid=inside&&x>l+12&&x<r-9&&y>65&&y<250&&((x-(l+12))%24<1||y%17<1);
+    const shadow=Math.max(0,1-Math.hypot((x-55)/105,(y-205)/150))*.32;
+    const v=Math.round((inside?(grid?92:225):216)*(1-shadow)+(x*.035)+(y*.012));
+    const k=(y*width+x)*4;data[k]=v;data[k+1]=v;data[k+2]=v-(inside?0:3);data[k+3]=255;
+  }
+  return {data,width,height};
+}
+test('Low contrast invoice with internal grid and broad shadow keeps the outside corners',()=>{
+  const r=detectDocument(invoiceScene());
+  assert.ok(r.quad,JSON.stringify(r));
+  const q=[{x:17/179,y:34/319},{x:163/179,y:41/319},{x:163/179,y:279/319},{x:17/179,y:285/319}];
+  q.forEach((v,i)=>assert.ok(Math.hypot(v.x-r.quad[i].x,v.y-r.quad[i].y)<.055,JSON.stringify(r)));
+});
+test('Rejects an internal table when the actual page extends past both sides',()=>{
+  const r=detectDocument(invoiceScene({clipped:true}));
+  assert.equal(r.quad,null,JSON.stringify(r));
 });

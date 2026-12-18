@@ -1,14 +1,16 @@
-import {CameraScanner,cameraErrorMessage} from './camera.js?v=0.1.4';
-import {CropEditor,ImageViewer} from './crop-editor.js?v=0.1.4';
-import {fullQuad} from './vision.js?v=0.1.4';
-import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate} from './images.js?v=0.1.4';
-import {readDraft,saveDraft} from './storage.js?v=0.1.4';
-import {exportPdf,safeName,downloadBlob} from './pdf.js?v=0.1.4';
+import {CameraScanner,cameraErrorMessage} from './camera.js';
+import {CropEditor,ImageViewer} from './crop-editor.js';
+import {fullQuad} from './vision.js';
+import {canvasBlob,imageFromBlob,detect,crop,cropPreview,filter,rotate} from './images.js';
+import {readDraft,saveDraft} from './storage.js';
+import {exportPdf,safeName,downloadBlob} from './pdf.js';
 const $=id=>document.getElementById(id),screens=['home','camera','crop','filter','export'],titles={home:'Sumpel Scanner',camera:'Pagina scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'home',name:'',pages:[],settings:{auto:false,filter:'auto'},editor:null,pdf:null,installEvent:null};
 let thumbUrls=[],toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const editor=new CropEditor($('cropCanvas'),$('cropStage'));
-const viewer=new ImageViewer($('filterPreview'),$('filterStage'));
+const APP_VERSION='0.1.5';
+$('appVersion').textContent='v'+APP_VERSION;
+const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'));
+const viewer=new ImageViewer($('filterStage'),$('filterPreview'));
 function setCrop(image,points,focused=true){editor.set(image,points,focused)}
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -18,7 +20,7 @@ async function task(label,fn){if(working)return;busy(label);try{await fn()}catch
 function show(name){
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
-  $('screenTitle').textContent=titles[name];$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
+  $('screenTitle').textContent=titles[name];$('appVersion').hidden=name!=='home';$('backButton').hidden=name==='home';$('brandMark').hidden=name!=='home';$('menuButton').hidden=name!=='home';
   window.scrollTo(0,0);if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function persist(){if(!storageAvailable)return;saveDraft({name:state.name,pages:state.pages}).catch(e=>{console.warn(e);storageAvailable=false;$('storageWarning').hidden=false;message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.')})}
@@ -48,7 +50,7 @@ $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>close
 async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
 const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCapture:(image,quad)=>beginImage(image,quad)});
 function setAuto(value){state.settings.auto=value;saveSettings();camera.setAuto(value);$('manualMode').setAttribute('aria-pressed',String(!value));$('autoMode').setAttribute('aria-pressed',String(value));$('autoSetting').checked=value}
-function openCamera(){state.editor=null;show('camera');$('cameraPageNumber').textContent=String(state.pages.length+1);setAuto(state.settings.auto);startCamera()}
+function openCamera(){clearEditor();show('camera');$('cameraPageNumber').textContent=String(state.pages.length+1);setAuto(state.settings.auto);startCamera()}
 async function startCamera(){
   const req=++cameraRequest;$('cameraError').hidden=true;$('cameraFrame').hidden=false;$('captureButton').disabled=true;
   try{const ready=await camera.start();if(ready&&req===cameraRequest&&state.screen==='camera')$('captureButton').disabled=false}
@@ -94,8 +96,7 @@ function syncFilters(){document.querySelectorAll('[data-filter]').forEach(b=>b.s
 async function preview(){
   const e=state.editor;if(!e?.previewBase)return;
   const result=rotate(await filter(e.previewBase,e.filter),e.turns);
-  // Paint directly to the preview canvas: no JPEG encoding / decoding round-trip.
-  if(state.editor===e&&state.screen==='filter')viewer.set(result);
+  if(state.editor===e&&state.screen==='filter')viewer.replaceImage(result);
 }
 $('detectAgain').onclick=searchCorners;
 $('fullImage').onclick=()=>setCrop(state.editor.source,fullQuad(),false);
@@ -106,11 +107,11 @@ $('confirmCrop').onclick=()=>task('Pagina rechtzetten…',async()=>{
   // rectification and JPEG files are produced later, when the user saves.
   e.previewBase=await cropPreview(e.source,points);
   e.points=points;e.base=null;e.baseBlob=null;e.final=null;
-  show('filter');viewer.set(state.editor.previewBase);syncFilters();await preview()
+  editor.clear();show('filter');viewer.set(rotate(e.previewBase,e.turns));syncFilters();await preview()
 });
-$('editCrop').onclick=()=>{show('crop');setCrop(state.editor.source,state.editor.points,true);$('cropStatus').hidden=true;$('detectAgain').disabled=false};
+$('editCrop').onclick=()=>{viewer.clear();show('crop');setCrop(state.editor.source,state.editor.points,true);$('cropStatus').hidden=true;$('detectAgain').disabled=false};
 $('filterChoices').addEventListener('click',ev=>{const b=ev.target.closest('button[data-filter]');if(!b||working||!state.editor||b.dataset.filter===state.editor.filter)return;task('Filter toepassen…',async()=>{state.editor.filter=b.dataset.filter;state.editor.final=null;syncFilters();await preview()})});
-$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;await preview()});
+$('rotatePreview').onclick=()=>task('Pagina draaien…',async()=>{state.editor.turns=(state.editor.turns+1)%4;state.editor.final=null;viewer.zoom=1;viewer.pan={x:0,y:0};await preview()});
 $('savePage').onclick=()=>task('Pagina opslaan…',async()=>{
   const e=state.editor;
   if(!e.sourceBlob)e.sourceBlob=await canvasBlob(e.source,.96);

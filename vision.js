@@ -65,22 +65,26 @@ function edgeStrength(q,grad,w,h){let count=0,total=0,weakCount=0,weakTotal=0;
 // A page edge usually separates lighter paper on the inside from its
 // surroundings. An interior phone shadow has the reverse polarity. Measure
 // across each side in pixel coordinates instead of rewarding any dark outline.
-function paperEvidence(q,g,w,h){
-  let positive=0,negative=0,strongSides=0,total=0,weakPositive=0,weakNegative=0,weakSides=0;
-  // Average small neighbourhoods to suppress sensor noise and fine wood grain.
-  const sample=(x,y)=>{
-    x=Math.round(x);y=Math.round(y);let value=0,count=0;
-    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-      const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;
-      value+=g[yy*w+xx];count++;
-    }
-    return value/count;
-  };
+function mean3x3(g,w,h){
+  const mean=new Float32Array(g.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const k=y*w+x;
+    if(x>0&&x<w-1&&y>0&&y<h-1){mean[k]=(g[k-w-1]+g[k-w]+g[k-w+1]+g[k-1]+g[k]+g[k+1]+g[k+w-1]+g[k+w]+g[k+w+1])/9;continue}
+    let sum=0,count=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx<w&&yy>=0&&yy<h){sum+=g[yy*w+xx];count++}}
+    mean[k]=sum/count;
+  }
+  return mean;
+}
+function paperEvidence(q,mean,w,h){
+  let positive=0,negative=0,strongSides=0,total=0,weakPositive=0,weakNegative=0,weakSides=0,farPositive=0,farNegative=0,farTotal=0,farSides=0,stepSides=0,localSides=0;
+  // Reuse the precomputed neighborhood means across all edge candidates.
+  const sample=(x,y)=>mean[Math.round(y)*w+Math.round(x)];
   for(let i=0;i<4;i++){
     const a={x:q[i].x*(w-1),y:q[i].y*(h-1)},b={x:q[(i+1)%4].x*(w-1),y:q[(i+1)%4].y*(h-1)};
     const length=dist(a,b),nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length;
     if(length<8)continue;
-    let sidePositive=0,sideCount=0,sideWeak=0;
+    let sidePositive=0,sideCount=0,sideWeak=0,sideFar=0,farCount=0,sideStep=0,sideLocal=0,localCount=0;
     for(let j=2;j<=18;j++){
       const t=j/20,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
       let inner=0,outer=0,k=0;
@@ -95,39 +99,189 @@ function paperEvidence(q,g,w,h){
       if(delta>=10){positive++;sidePositive++}
       else if(delta<=-10)negative++;
       if(delta>=2.2){weakPositive++;sideWeak++}else if(delta<=-2.2)weakNegative++;
+      // A focused transition at the proposed boundary, not a gradual light
+      // ramp along a shadow or an arbitrary line through a printed table.
+      let local=-Infinity;
+      for(const off of [-2,0,2]){
+        const ix=x+nx*(off+2),iy=y+ny*(off+2),ox=x+nx*(off-2),oy=y+ny*(off-2);
+        if(ix<1||ix>w-2||iy<1||iy>h-2||ox<1||ox>w-2||oy<1||oy>h-2)continue;
+        local=Math.max(local,sample(ix,iy)-sample(ox,oy));
+      }
+      if(Number.isFinite(local)){localCount++;if(delta>=1.8&&local>=Math.max(1.0,delta*.44))sideLocal++}
+      // A printed rule has approximately the same paper on both sides.
+      // Compare bands farther away, not just the white/black ink boundary.
+      const far=Math.min(13,Math.max(7,length*.075)),ix=x+nx*far,iy=y+ny*far,ox=x-nx*far,oy=y-ny*far;
+      if(ix>=1&&ix<w-1&&iy>=1&&iy<h-1&&ox>=1&&ox<w-1&&oy>=1&&oy<h-1){
+        const d=sample(ix,iy)-sample(ox,oy);farCount++;farTotal++;
+        if(d>=2.0){farPositive++;sideFar++}else if(d<=-2.0)farNegative++;
+        if(Math.abs(delta)>=2.0&&Math.abs(d)>=1.5&&delta*d>0)sideStep++;
+      }
     }
     if(sideCount>=9&&sidePositive/sideCount>=.35)strongSides++;
     if(sideCount>=9&&sideWeak/sideCount>=.60)weakSides++;
+    if(farCount>=7&&sideFar/farCount>=.48)farSides++;
+    if(farCount>=7&&sideStep/farCount>=.46)stepSides++;
+    if(localCount>=7&&sideLocal/localCount>=.54)localSides++;
   }
-  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides};
+  return {positive:positive/Math.max(1,total),negative:negative/Math.max(1,total),strongSides,total,weakPositive:weakPositive/Math.max(1,total),weakNegative:weakNegative/Math.max(1,total),weakSides,farPositive:farPositive/Math.max(1,farTotal),farNegative:farNegative/Math.max(1,farTotal),farSides,stepSides,localSides};
+}
+// Recover straight outer edges even when shadows break a connected contour.
+// Vote for persistent intensity steps, not narrow printed rules. Work on
+// the same 320px analysis image; never allocate a full-resolution Hough map.
+function outerLineCandidates(smooth,w,h,visit,seed){
+  const n=w*h;
+  const slopes=[-.48,-.36,-.25,-.17,-.10,-.05,0,.05,.10,.17,.25,.36,.48];
+  const find=(vertical,sign)=>{
+    const across=vertical?w:h,along=vertical?h:w,center=(along-1)/2,candidates=[];
+    const values=new Float32Array(n),stride=vertical?1:w;
+    for(let a=3;a<along-3;a++)for(let b=3;b<across-3;b++){
+      const k=vertical?a*w+b:b*w+a,d=Math.min(6,b-1,across-b-2);
+      const near=(smooth[k+2*stride]-smooth[k-2*stride])*sign;
+      const far=(smooth[k+d*stride]-smooth[k-d*stride])*sign;
+      // The step has to persist beyond a thin printed line.
+      if(near>=1.4&&far>=1.3)values[k]=Math.min(14,Math.sqrt(near*far));
+    }
+    const bins=new Float32Array(across+2);
+    for(const slope of slopes){
+      bins.fill(0);
+      for(let a=3;a<along-3;a+=2){const shift=slope*(a-center);
+        for(let b=3;b<across-3;b++){const k=vertical?a*w+b:b*w+a,v=values[k];if(!v)continue;
+          const bin=Math.round(b-shift);if(bin>=1&&bin<across)bins[bin]+=v;
+        }
+      }
+      for(let b=2;b<across-2;b++){
+        if((sign>0&&b>across*.65)||(sign<0&&b<across*.35))continue;
+        if(bins[b]<bins[b-1]||bins[b]<bins[b+1])continue;
+        const score=(bins[b]+.65*(bins[b-1]+bins[b+1]))/(along/2);
+        if(score>=1.15)candidates.push({b,slope,center,score});
+      }
+    }
+    candidates.sort((a,b)=>b.score-a.score);const best=[];
+    for(const line of candidates){
+      if(best.some(l=>Math.abs(l.b-line.b)<6&&Math.abs(l.slope-line.slope)*along<12))continue;
+      best.push(line);if(best.length===4)break;
+    }
+    // Retain a weak outer-zone alternative even if a shadow or grid
+    // produces stronger lines near the centre of the frame.
+    for(const line of candidates.filter(v=>sign>0?v.b<across*.23:v.b>across*.77)){
+      if(best.some(l=>Math.abs(l.b-line.b)<5&&Math.abs(l.slope-line.slope)*along<10))continue;
+      best.push(line);if(best.length>=6)break;
+    }
+    return best;
+  };
+  const top=find(false,1),bottom=find(false,-1),left=find(true,1),right=find(true,-1);
+  if(seed){
+    const fromSeed=(p,q,vertical)=>{
+      const a=vertical?p.y*(h-1):p.x*(w-1),b=vertical?q.y*(h-1):q.x*(w-1),v=vertical?p.x*(w-1):p.y*(h-1),z=vertical?q.x*(w-1):q.y*(h-1),center=(vertical?h-1:w-1)/2;
+      if(Math.abs(b-a)<8)return null;const slope=(z-v)/(b-a);
+      if(Math.abs(slope)>.65)return null;
+      return {b:v+slope*(center-a),slope,center,score:3};
+    };
+    for(const [list,a,b,v] of [[top,0,1,false],[right,1,2,true],[bottom,3,2,false],[left,0,3,true]]){
+      const line=fromSeed(seed[a],seed[b],v);if(line)list.push(line);
+    }
+  }
+  // A page corner just outside the image cannot be captured automatically.
+  // Allow a clipped side as a last candidate, but only when the other
+  // three detected sides and the photometric checks support the document.
+  for(const [list,b,center] of [[left,0,(h-1)/2],[right,w-1,(h-1)/2],[top,0,(w-1)/2],[bottom,h-1,(w-1)/2]])list.push({b,slope:0,center,score:0,clipped:true});
+  const intersection=(v,t)=>{
+    const vx=v.b-v.slope*v.center,ty=t.b-t.slope*t.center,den=1-v.slope*t.slope;
+    const x=(vx+v.slope*ty)/den,y=ty+t.slope*x;
+    if(x<-.065*w||y<-.065*h||x>1.065*w||y>1.065*h)return null;
+    return {x:clamp(x/(w-1),0,1),y:clamp(y/(h-1),0,1)}
+  };
+  const combos=[];
+  for(const l of left)for(const r of right)for(const t of top)for(const b of bottom){
+    if([l,r,t,b].filter(v=>v.clipped).length>1||r.b-l.b<w*.23||b.b-t.b<h*.20)continue;
+    const q=[intersection(l,t),intersection(r,t),intersection(r,b),intersection(l,b)];
+    if(q.some(p=>!p)||!validQuad(q,.14))continue;
+    const a=area(q);if(a>.94)continue;
+    const norm=(v,list)=>Math.min(1,v.score/Math.max(1,list[0]?.score||1));
+    const votes=(norm(l,left)+norm(r,right)+norm(t,top)+norm(b,bottom))/4;
+    const rough=.30*a+.70*votes;
+    if(q.filter(p=>p.x<.012||p.x>.988||p.y<.012||p.y>.988).length>=2)continue;
+    combos.push({q,rough});
+  }
+  combos.sort((a,b)=>b.rough-a.rough);
+  for(const {q,rough} of combos.slice(0,55))visit(q,rough);
+}
+// Sub-pixel-style local line adjustment after the coarse line search.
+// Keeping both endpoints tied to a single edge prevents snapping a corner
+// independently onto a nearby printed table line.
+function refineLines(q,g,w,h){
+  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),reach=Math.min(9,Math.max(3,Math.round(Math.min(w,h)*.05)));
+  const offsets=[-reach,-reach*2/3,-reach/3,0,reach/3,reach*2/3,reach];
+  const sample=(x,y)=>{
+    x=Math.round(x);y=Math.round(y);if(x<1||x>=w-1||y<1||y>=h-1)return NaN;
+    const k=y*w+x;return (g[k]*2+g[k-1]+g[k+1]+g[k-w]+g[k+w])/6;
+  };
+  const lines=[];
+  for(let i=0;i<4;i++){
+    const a=pts[i],b=pts[(i+1)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;
+    const evaluate=(u,v)=>{
+      let sum=0,count=0;
+      for(let j=2;j<=18;j++){const t=j/20,off=u+(v-u)*t,x=a.x+(b.x-a.x)*t+nx*off,y=a.y+(b.y-a.y)*t+ny*off;
+        const near=sample(x+nx*2,y+ny*2)-sample(x-nx*2,y-ny*2);
+        const far=sample(x+nx*6,y+ny*6)-sample(x-nx*6,y-ny*6);
+        if(Number.isFinite(near)&&Number.isFinite(far)){count++;if(near>0&&far>0)sum+=Math.min(12,near,far)}
+      }
+      return count>=12?sum/count-.018*(Math.abs(u)+Math.abs(v)):-Infinity;
+    };
+    let u0=0,v0=0,base=evaluate(0,0),score=base;
+    for(const u of offsets)for(const v of offsets){const f=evaluate(u,v);if(f>score+.05){score=f;u0=u;v0=v}}
+    if(score<base+.28){u0=v0=0}
+    lines.push([{x:a.x+nx*u0,y:a.y+ny*u0},{x:b.x+nx*v0,y:b.y+ny*v0}]);
+  }
+  const refined=[];
+  for(let i=0;i<4;i++){
+    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;
+    if(Math.abs(den)<1e-5)return q;
+    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den;
+    const p={x:(a.x+t*ux)/(w-1),y:(a.y+t*uy)/(h-1)};
+    if(dist(p,q[i])>.065)return q;
+    refined.push(p);
+  }
+  return validQuad(refined,.075)?refined:q;
 }
 export function detectDocument({data,width:w,height:h}){
   if(w<30||h<30)return {quad:null,confidence:0,sharpness:0};
-  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h);let best=null,bestScore=.52,bestStrong=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};
-  const consider=(points,count,edge=false)=>{
+  const n=w*h,{g,hist,grad,sharpness}=grayAndGradient(data,w,h),mean=mean3x3(g,w,h);let best=null,bestScore=.52,bestStrong=false,bestRank=.52,bestLine=false;const workspace={seen:new Uint8Array(n),queue:new Int32Array(n)};
+  const consider=(points,count,edge=false,line=false,rough=0)=>{
     const hull=convexHull(points),quad=toQuad(hull);if(!quad||!validQuad(quad,.075))return;
     const a=area(quad),ha=area(hull);if(a>.94||a/ha<.76)return;
     const touches=quad.filter(p=>p.x<.012||p.x>.988||p.y<.012||p.y>.988).length;
     if(touches>=2)return;
     const {strength,coverage,weakStrength,weakCoverage}=edgeStrength(quad,grad,w,h);
-    if(weakCoverage<.58)return;
+    if(weakCoverage<(line?.48:.58))return;
     const fill=count/(n*Math.max(ha,.001));if(!edge&&fill<.42)return;
-    const evidence=paperEvidence(quad,g,w,h);
+    const evidence=paperEvidence(quad,mean,w,h);
     // Favour a complete, light sheet; reject the dark phone silhouette and
     // ambiguous closed outlines. Some unsupported samples are allowed for a
     // shadow crossing an actual page edge.
-    if(evidence.total<45)return;
-    const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative<=.27;
+    if(evidence.total<(line?33:45))return;
+    const strong=coverage>=.45&&strength>=.37&&evidence.strongSides>=3&&evidence.positive>=.50&&evidence.negative<=.27&&evidence.farSides>=2&&evidence.farPositive>=.40&&evidence.localSides>=3;
     // At low contrast, require consistent light-paper polarity along all
     // four edges, not merely a faint rectangle or a patch of wood grain.
-    const weak=weakCoverage>=.72&&weakStrength>=.36&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative<=.10&&!touches&&a>=.10;
-    if(!strong&&!weak)return;
+    const weak=weakCoverage>=.72&&weakStrength>=.36&&evidence.weakSides===4&&evidence.weakPositive>=.76&&evidence.weakNegative<=.10&&!touches&&a>=.10&&evidence.farSides>=3&&evidence.farPositive>=.57&&evidence.localSides>=3;
+    // Lines can bridge broken corners, but still need three sustained
+    // transitions and enough positive paper evidence to reject a table/grid.
+    const nearBorder=quad.some(p=>p.x<.028||p.x>.972||p.y<.028||p.y>.972);
+    const xs=quad.map(p=>p.x),ys=quad.map(p=>p.y);
+    const spansFrame=(Math.min(...xs)<.04&&Math.max(...xs)>.96)||(Math.min(...ys)<.04&&Math.max(...ys)>.96);
+    const broken=line&&a>=.23&&evidence.weakSides>=3&&evidence.farNegative<=.30&&(nearBorder?spansFrame&&evidence.localSides>=3&&evidence.stepSides>=2:evidence.localSides===4&&evidence.stepSides>=3)&&evidence.farSides>=2&&evidence.farPositive>=.48&&evidence.weakPositive>=.47&&evidence.weakNegative<=.28&&weakCoverage>=.52;
+    if(!strong&&!weak&&!broken)return;
     const angles=quad.map((p,i)=>{const a=quad[(i+3)%4],b=quad[(i+1)%4];return Math.abs(((a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y))/(dist(a,p)*dist(b,p)))});
     const angleScore=1-angles.reduce((s,v)=>s+v,0)/4;if(angleScore<.32||(!strong&&angleScore<.45))return;
-    const score=strong?
+    let score=strong?
       .23*strength+.14*coverage+.28*Math.min(1,a/.72)+.10*(a/ha)+.08*angleScore+.17*evidence.positive-(.10*evidence.negative)-(touches*.13)-(edge?.035:0):
       .12*weakStrength+.12*weakCoverage+.30*Math.min(1,a/.72)+.12*(a/ha)+.10*angleScore+.24*evidence.weakPositive-.15*evidence.weakNegative-.055-(edge?.035:0);
-    if(score>bestScore){bestScore=score;best=quad;bestStrong=strong&&evidence.positive>=.84&&coverage>=.85&&a>=.46}
+    if(broken&&!strong&&!weak)score=Math.max(score,.61+.10*Math.min(1,a/.7)+.035*evidence.stepSides);
+    const confidence=nearBorder?Math.min(score,.70):score; // manual only near the image edge
+    // Prefer larger trustworthy outside quadrilaterals over tables/boxes
+    // nested inside a page. Do not trade away the minimum evidence gates.
+    const rank=score+.18*a+.045*evidence.farSides+.16*angleScore+.10*evidence.localSides+(line?.23*rough:0);
+    if(rank>bestRank){bestRank=rank;bestScore=confidence;best=quad;bestLine=line;bestStrong=strong&&evidence.positive>=.84&&coverage>=.85&&a>=.46}
   };
   // Look for light paper at several brightness levels. Lower thresholds keep
   // shadowed portions of a page connected when the background is darker;
@@ -171,7 +325,11 @@ export function detectDocument({data,width:w,height:h}){
       if(bestScore>=.75)break;
     }
   }
-  return {quad:best,confidence:best?bestScore:0,sharpness}
+  if(!best||!bestStrong||bestScore<.79){
+    outerLineCandidates(mean,w,h,(q,rough)=>consider(q,0,true,true,rough),best);
+  }
+  if(bestLine&&best&&bestScore>=.72&&!best.some(p=>p.x<.028||p.x>.972||p.y<.028||p.y>.972))best=refineLines(best,g,w,h);
+  return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}
 }
 // Build a projective mapping from a unit output rectangle to a quadrilateral.
 export function homography(q){
