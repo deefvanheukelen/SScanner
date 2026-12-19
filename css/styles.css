@@ -92,3 +92,16 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 #documentList{padding-bottom:4px}
 #documentsStorageWarning{margin-bottom:14px}
 @media(max-width:350px){.document-card{gap:7px;padding:8px}.document-placeholder{height:98px}}
+
+/* Drag only from the dedicated grip. The source tile retains its grid slot
+   and is replaced by a marker while the visual copy follows the finger. */
+#pageList{position:relative}
+.page-sortable{position:relative}
+.page-sortable .page-name,.page-sortable .page-info p{padding-right:38px}
+.page-drag-handle{position:absolute;top:6px;right:6px;width:40px;height:42px;border:0;border-radius:8px;background:transparent;color:var(--blue-deep);display:grid;place-items:center;touch-action:none;user-select:none;cursor:grab}
+.page-drag-handle svg{width:24px;height:24px}
+.page-drag-handle:active{background:var(--blue-pale);cursor:grabbing}
+.page-drag-placeholder{opacity:.26;border-style:dashed;border-color:var(--blue)}
+.page-drag-ghost{position:fixed!important;top:0;left:0;margin:0;z-index:25;pointer-events:none;opacity:.97;box-shadow:0 12px 32px #12334d40;border-color:var(--blue);will-change:transform;user-select:none}
+.page-dragging{user-select:none}
+.page-dragging .page-drag-handle{cursor:grabbing}

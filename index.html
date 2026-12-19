@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.17">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.17">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.17">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.18">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.18">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.18">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -110,6 +110,19 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 #documentsStorageWarning{margin-bottom:14px}
 @media(max-width:350px){.document-card{gap:7px;padding:8px}.document-placeholder{height:98px}}
 
+/* Drag only from the dedicated grip. The source tile retains its grid slot
+   and is replaced by a marker while the visual copy follows the finger. */
+#pageList{position:relative}
+.page-sortable{position:relative}
+.page-sortable .page-name,.page-sortable .page-info p{padding-right:38px}
+.page-drag-handle{position:absolute;top:6px;right:6px;width:40px;height:42px;border:0;border-radius:8px;background:transparent;color:var(--blue-deep);display:grid;place-items:center;touch-action:none;user-select:none;cursor:grab}
+.page-drag-handle svg{width:24px;height:24px}
+.page-drag-handle:active{background:var(--blue-pale);cursor:grabbing}
+.page-drag-placeholder{opacity:.26;border-style:dashed;border-color:var(--blue)}
+.page-drag-ghost{position:fixed!important;top:0;left:0;margin:0;z-index:25;pointer-events:none;opacity:.97;box-shadow:0 12px 32px #12334d40;border-color:var(--blue);will-change:transform;user-select:none}
+.page-dragging{user-select:none}
+.page-dragging .page-drag-handle{cursor:grabbing}
+
 </style>
   <!-- SUMPel-CSS-END -->
   <style>
@@ -139,7 +152,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon.svg?v=0.1.17" alt="" width="32" height="32"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon.svg?v=0.1.18" alt="" width="32" height="32"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -166,7 +179,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <div id="pageList" class="page-list" aria-label="Gescande pagina's"></div>
         <p id="storageWarning" class="notice" hidden>Automatisch bewaren is niet beschikbaar. Exporteer je PDF voordat je deze app sluit.</p>
       </div>
-      <div class="bottom-bar home-actions">
+      <div class="bottom-bar home-actions" id="pageActions">
         <button id="importButton" disabled class="button secondary"><svg><use href="#i-image"/></svg>Foto</button>
         <button id="scanButton" type="button" disabled class="button primary large full"><svg><use href="#i-camera"/></svg>Scannen</button>
       </div>
@@ -224,7 +237,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.17</p>
+    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.18</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -238,6 +251,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="busy" class="busy" role="status" hidden><div class="busy-card"><div class="spinner"></div><p id="busyText">Even geduld…</p></div></div>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="5" r="1.8"/><circle cx="15" cy="5" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="19" r="1.8"/><circle cx="15" cy="19" r="1.8"/></g></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
     <symbol id="i-document" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
@@ -1497,6 +1511,117 @@ class CropEditor extends ImageViewer {
 return {cropViewport,magnifierGeometry,ImageViewer,PageSwipeViewer,CropEditor};
 })();
 
+const __page_order=(()=>{
+// Pointer-driven ordering: only the grip captures touch, so ordinary vertical
+// scrolling and tapping a scan are unaffected. The DOM is a live preview;
+// the document is changed once, on release, never during a drag.
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+class PageReorder{
+  constructor({list,scroller,bottomBar,canStart,onDrop}){
+    Object.assign(this,{list,scroller,bottomBar,canStart,onDrop});
+    this.drag=null;this.frame=null;this.animations=new Map();
+    list.addEventListener('pointermove',ev=>this.move(ev));
+    list.addEventListener('pointerup',ev=>this.end(ev));
+    list.addEventListener('pointercancel',ev=>this.abort(ev));
+    list.addEventListener('lostpointercapture',ev=>this.abort(ev))
+  }
+  begin(ev,card,index){
+    if(this.drag||!this.canStart()||ev.isPrimary===false||ev.button!==0||this.list.children.length<2)return;
+    const rect=card.getBoundingClientRect();
+    ev.preventDefault();
+    // Capture on the stable list, never the moving tile.
+    try{this.list.setPointerCapture(ev.pointerId)}catch{return}
+    this.drag={pointerId:ev.pointerId,card,index,from:index,original:[...this.list.children],
+      x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,
+      offsetX:ev.clientX-rect.left,offsetY:ev.clientY-rect.top,width:rect.width,height:rect.height,ghost:null}
+  }
+  move(ev){
+    const d=this.drag;if(!d||d.pointerId!==ev.pointerId)return;
+    ev.preventDefault();d.x=ev.clientX;d.y=ev.clientY;
+    if(!d.ghost){
+      if(Math.hypot(d.x-d.startX,d.y-d.startY)<5)return;
+      this.activate(d)
+    }
+    this.update(d);this.scheduleScroll()
+  }
+  activate(d){
+    const ghost=d.card.cloneNode(true);
+    ghost.classList.add('page-drag-ghost');ghost.setAttribute('aria-hidden','true');ghost.inert=true;
+    ghost.style.width=d.width+'px';ghost.style.height=d.height+'px';
+    document.body.append(ghost);d.ghost=ghost;
+    d.card.classList.add('page-drag-placeholder');this.list.classList.add('page-dragging')
+  }
+  update(d){
+    d.ghost.style.transform='translate3d('+(d.x-d.offsetX)+'px,'+(d.y-d.offsetY)+'px,0)';
+    const cards=[...this.list.children],box=this.list.getBoundingClientRect();
+    // Use layout coordinates rather than animated bounding boxes. This also
+    // supports the two-column tablet/desktop grid without a separate code path.
+    const x=d.x-d.offsetX+d.width/2-box.left,y=d.y-d.offsetY+d.height/2-box.top;
+    let target=d.index,best=Infinity;
+    cards.forEach((card,i)=>{
+      const cx=card.offsetLeft+card.offsetWidth/2,cy=card.offsetTop+card.offsetHeight/2;
+      const distance=(cx-x)**2+(cy-y)**2;
+      if(distance<best){best=distance;target=i}
+    });
+    if(target===d.index)return;
+    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const other=cards.filter(card=>card!==d.card),before=new Map();
+    if(!reduced)for(const card of other)before.set(card,card.getBoundingClientRect());
+    // Move the existing placeholder, keeping the gesture and ghost intact.
+    if(target===other.length)this.list.append(d.card);else this.list.insertBefore(d.card,other[target]);
+    d.index=target;
+    if(!reduced)for(const card of other){
+      this.animations.get(card)?.cancel();
+      const old=before.get(card),next=card.getBoundingClientRect(),dx=old.left-next.left,dy=old.top-next.top;
+      if((dx||dy)&&typeof card.animate==='function'){
+        const animation=card.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration:165,easing:'cubic-bezier(.2,.8,.2,1)'});
+        this.animations.set(card,animation)
+      }
+    }
+  }
+  scheduleScroll(){
+    if(this.frame!==null)return;
+    this.frame=requestAnimationFrame(()=>{this.frame=null;this.autoScroll()})
+  }
+  autoScroll(){
+    const d=this.drag;if(!d?.ghost)return;
+    const area=this.scroller.getBoundingClientRect(),bar=this.bottomBar.getBoundingClientRect();
+    const top=area.top,bottom=Math.min(area.bottom,bar.top),edge=Math.min(75,(bottom-top)/4);
+    if(edge<=0)return;
+    const velocity=d.y<top+edge?-clamp((top+edge-d.y)/edge,0,1)*18:d.y>bottom-edge?clamp((d.y-(bottom-edge))/edge,0,1)*18:0;
+    const old=this.scroller.scrollTop,next=clamp(old+velocity,0,Math.max(0,this.scroller.scrollHeight-this.scroller.clientHeight));
+    if(next===old)return;
+    this.scroller.scrollTop=next;this.update(d);this.scheduleScroll()
+  }
+  end(ev){
+    const d=this.drag;if(!d||d.pointerId!==ev.pointerId)return;
+    if(d.ghost){
+      d.x=ev.clientX;d.y=ev.clientY;this.update(d);ev.preventDefault()
+    }
+    const moved=Boolean(d.ghost)&&d.index!==d.from;
+    const from=d.from,to=d.index;
+    this.finish(false);
+    if(moved)this.onDrop(from,to)
+  }
+  abort(ev){if(this.drag?.pointerId===ev.pointerId)this.cancel()}
+  cancel(){if(this.drag)this.finish(true)}
+  finish(restore){
+    const d=this.drag;if(!d)return;
+    this.drag=null;
+    if(this.frame!==null){cancelAnimationFrame(this.frame);this.frame=null}
+    for(const animation of this.animations.values())animation.cancel();
+    this.animations.clear();
+    if(d.ghost){
+      if(restore)for(const card of d.original)this.list.append(card);
+      d.ghost.remove();d.card.classList.remove('page-drag-placeholder');this.list.classList.remove('page-dragging')
+    }
+    try{if(this.list.hasPointerCapture(d.pointerId))this.list.releasePointerCapture(d.pointerId)}catch{}
+  }
+}
+
+return {PageReorder};
+})();
+
 (()=>{
 const {CameraScanner,cameraErrorMessage}=__camera;
 const {CropEditor,PageSwipeViewer}=__crop_editor;
@@ -1504,10 +1629,14 @@ const {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,require
 const {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource}=__images;
 const {readDocuments,readDocument,saveDocument,deleteStoredDocument,documentSummary}=__storage;
 const {exportPdf,safeName,downloadBlob,QUALITY}=__pdf;
+const {PageReorder}=__page_order;
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.17';
+const APP_VERSION='0.1.18';
+const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
+  canStart:()=>!working&&state.screen==='home'&&state.pages.length>1,
+  onDrop:(from,to)=>movePageTo(from,to)});
 const pendingDocuments=new Map(),storedDocuments=new Set();
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
 const previewCache=new Map(),previewJobs=new Map();
@@ -1530,6 +1659,7 @@ function busy(text){$('busyText').textContent=text;$('busy').hidden=false;workin
 function idle(){$('busy').hidden=true;working=false}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
+  if(name!=='home')pageReorder.cancel();
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
@@ -1565,7 +1695,7 @@ function compatiblePages(pages){
   return (Array.isArray(pages)?pages:[]).filter(p=>p&&p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))
 }
 function documentName(doc){return doc.name?.trim()||'Nieuw document'}
-function releasePageThumbs(){thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren()}
+function releasePageThumbs(){pageReorder.cancel();thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren()}
 function releaseDocumentThumbs(){documentThumbUrls.forEach(u=>URL.revokeObjectURL(u));documentThumbUrls=[];$('documentList').replaceChildren()}
 function documentCount(n){return n===1?'1 document':n+' documenten'}
 function renderDocuments(){
@@ -1663,17 +1793,29 @@ function renderHome(){
   $('documentName').value=state.name;$('pageCount').textContent=plural(state.pages.length);$('exportButton').hidden=state.pages.length<2;$('exportButton').disabled=state.pages.length<2;$('emptyState').hidden=state.pages.length>0;
   releasePageThumbs();
   state.pages.forEach((p,i)=>{
-    const card=document.createElement('article');card.className='page-card';
+    const card=document.createElement('article');card.className='page-card'+(state.pages.length>1?' page-sortable':'');
     const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',pageName(p,i)+' bewerken');thumb.title='Pagina bewerken';
     const img=document.createElement('img');img.className='page-thumb';img.alt=pageName(p,i);img.src=URL.createObjectURL(p.thumb||p.image);thumbUrls.push(img.src);thumb.append(img);thumb.addEventListener('click',()=>editPage(i));
     const info=document.createElement('div');info.className='page-info';const title=document.createElement('h3');title.className='page-name';title.textContent=pageName(p,i);const sub=document.createElement('p');sub.textContent=(filterNames[p.filter]||'Origineel')+' · '+paperName(p.format);
     const buttons=document.createElement('div');buttons.className='page-buttons';
     buttons.append(pageButton('Pagina '+(i+1)+' bewerken','edit',()=>editPage(i)),pageButton('Pagina '+(i+1)+' omhoog','up',()=>movePage(i,-1),i===0),pageButton('Pagina '+(i+1)+' omlaag','down',()=>movePage(i,1),i===state.pages.length-1),pageButton('Pagina '+(i+1)+' verwijderen','trash',()=>deletePage(i),false,'delete'),pageButton(pageName(p,i)+' exporteren als PDF','pdf',()=>startExport([p],i),false,'pdf-action'));
-    info.append(title,sub,buttons);card.append(thumb,info);$('pageList').append(card)
+    info.append(title,sub,buttons);card.append(thumb,info);
+    if(state.pages.length>1){
+      const grip=document.createElement('button');grip.type='button';grip.className='page-drag-handle';
+      grip.title='Versleep om de volgorde te wijzigen';grip.setAttribute('aria-label',pageName(p,i)+' verslepen');
+      grip.append(icon('grip'));grip.addEventListener('pointerdown',ev=>pageReorder.begin(ev,card,i));card.append(grip)
+    }
+    $('pageList').append(card)
   })
 }
 function invalidatePdf(){state.pdf=null;$('pdfResult').hidden=true}
-function movePage(i,d){const j=i+d;if(j<0||j>=state.pages.length)return;[state.pages[i],state.pages[j]]=[state.pages[j],state.pages[i]];invalidatePdf();persist();renderHome()}
+function movePage(i,d){return movePageTo(i,i+d)}
+function movePageTo(from,to){
+  if(working||state.screen!=='home'||from===to||from<0||to<0||from>=state.pages.length||to>=state.pages.length)return;
+  pageReorder.cancel();
+  const [page]=state.pages.splice(from,1);state.pages.splice(to,0,page);
+  invalidatePdf();const saved=persist();renderHome();return saved
+}
 function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
@@ -1965,8 +2107,8 @@ $('installHome').onclick=requestInstall;$('installButton').onclick=requestInstal
 $('closeInstall').onclick=$('dismissInstall').onclick=()=>$('installDialog').close();
 window.addEventListener('appinstalled',()=>{installConfirmed=true;state.installEvent=null;syncInstall();if($('installDialog').open)$('installDialog').close()});
 for(const mode of displayModes)mode.addEventListener?.('change',syncInstall);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
-window.addEventListener('pagehide',()=>camera.stop());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;

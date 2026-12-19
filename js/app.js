@@ -4,10 +4,14 @@ import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requir
 import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
 import {readDocuments,readDocument,saveDocument,deleteStoredDocument,documentSummary} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
+import {PageReorder} from './page-order.js';
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],installEvent:null};
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
-const APP_VERSION='0.1.17';
+const APP_VERSION='0.1.18';
+const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
+  canStart:()=>!working&&state.screen==='home'&&state.pages.length>1,
+  onDrop:(from,to)=>movePageTo(from,to)});
 const pendingDocuments=new Map(),storedDocuments=new Set();
 const editor=new CropEditor($('cropStage'),$('cropRaster'),$('cropCanvas'),$('cropZoomValue'));
 const previewCache=new Map(),previewJobs=new Map();
@@ -30,6 +34,7 @@ function busy(text){$('busyText').textContent=text;$('busy').hidden=false;workin
 function idle(){$('busy').hidden=true;working=false}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
+  if(name!=='home')pageReorder.cancel();
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
   state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
@@ -65,7 +70,7 @@ function compatiblePages(pages){
   return (Array.isArray(pages)?pages:[]).filter(p=>p&&p.image instanceof Blob&&p.source instanceof Blob&&(p.base instanceof Blob||p.recipeVersion===1&&validQuad(p.points)))
 }
 function documentName(doc){return doc.name?.trim()||'Nieuw document'}
-function releasePageThumbs(){thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren()}
+function releasePageThumbs(){pageReorder.cancel();thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];$('pageList').replaceChildren()}
 function releaseDocumentThumbs(){documentThumbUrls.forEach(u=>URL.revokeObjectURL(u));documentThumbUrls=[];$('documentList').replaceChildren()}
 function documentCount(n){return n===1?'1 document':n+' documenten'}
 function renderDocuments(){
@@ -163,17 +168,29 @@ function renderHome(){
   $('documentName').value=state.name;$('pageCount').textContent=plural(state.pages.length);$('exportButton').hidden=state.pages.length<2;$('exportButton').disabled=state.pages.length<2;$('emptyState').hidden=state.pages.length>0;
   releasePageThumbs();
   state.pages.forEach((p,i)=>{
-    const card=document.createElement('article');card.className='page-card';
+    const card=document.createElement('article');card.className='page-card'+(state.pages.length>1?' page-sortable':'');
     const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',pageName(p,i)+' bewerken');thumb.title='Pagina bewerken';
     const img=document.createElement('img');img.className='page-thumb';img.alt=pageName(p,i);img.src=URL.createObjectURL(p.thumb||p.image);thumbUrls.push(img.src);thumb.append(img);thumb.addEventListener('click',()=>editPage(i));
     const info=document.createElement('div');info.className='page-info';const title=document.createElement('h3');title.className='page-name';title.textContent=pageName(p,i);const sub=document.createElement('p');sub.textContent=(filterNames[p.filter]||'Origineel')+' · '+paperName(p.format);
     const buttons=document.createElement('div');buttons.className='page-buttons';
     buttons.append(pageButton('Pagina '+(i+1)+' bewerken','edit',()=>editPage(i)),pageButton('Pagina '+(i+1)+' omhoog','up',()=>movePage(i,-1),i===0),pageButton('Pagina '+(i+1)+' omlaag','down',()=>movePage(i,1),i===state.pages.length-1),pageButton('Pagina '+(i+1)+' verwijderen','trash',()=>deletePage(i),false,'delete'),pageButton(pageName(p,i)+' exporteren als PDF','pdf',()=>startExport([p],i),false,'pdf-action'));
-    info.append(title,sub,buttons);card.append(thumb,info);$('pageList').append(card)
+    info.append(title,sub,buttons);card.append(thumb,info);
+    if(state.pages.length>1){
+      const grip=document.createElement('button');grip.type='button';grip.className='page-drag-handle';
+      grip.title='Versleep om de volgorde te wijzigen';grip.setAttribute('aria-label',pageName(p,i)+' verslepen');
+      grip.append(icon('grip'));grip.addEventListener('pointerdown',ev=>pageReorder.begin(ev,card,i));card.append(grip)
+    }
+    $('pageList').append(card)
   })
 }
 function invalidatePdf(){state.pdf=null;$('pdfResult').hidden=true}
-function movePage(i,d){const j=i+d;if(j<0||j>=state.pages.length)return;[state.pages[i],state.pages[j]]=[state.pages[j],state.pages[i]];invalidatePdf();persist();renderHome()}
+function movePage(i,d){return movePageTo(i,i+d)}
+function movePageTo(from,to){
+  if(working||state.screen!=='home'||from===to||from<0||to<0||from>=state.pages.length||to>=state.pages.length)return;
+  pageReorder.cancel();
+  const [page]=state.pages.splice(from,1);state.pages.splice(to,0,page);
+  invalidatePdf();const saved=persist();renderHome();return saved
+}
 function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
@@ -465,8 +482,8 @@ $('installHome').onclick=requestInstall;$('installButton').onclick=requestInstal
 $('closeInstall').onclick=$('dismissInstall').onclick=()=>$('installDialog').close();
 window.addEventListener('appinstalled',()=>{installConfirmed=true;state.installEvent=null;syncInstall();if($('installDialog').open)$('installDialog').close()});
 for(const mode of displayModes)mode.addEventListener?.('change',syncInstall);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
-window.addEventListener('pagehide',()=>camera.stop());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;

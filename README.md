@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.17
+# Sumpel Scanner — versie 0.1.18
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -69,7 +69,9 @@ cameratoegang: gebruik HTTPS via hosting.
    links of rechts door de opgeslagen pagina's; zoom je in, dan verschuift
    een sleepbeweging alleen de foto. De paginateller toont de positie.
    Sla onbewaarde bewerkingen eerst op of annuleer ze. Gebruik de pijlen
-   in het overzicht voor de volgorde. Paginatitels zijn vaste labels.
+   in het overzicht voor de volgorde, of houd de zes puntjes op een tegel vast
+   en versleep deze naar de gewenste positie. De lijst scrolt zo nodig mee en
+   de nieuwe volgorde wordt bij het loslaten opgeslagen. Paginatitels zijn vaste labels.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
    **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
    en het voorgeselecteerde formaat. Bij één formaat, zoals A4, selecteert de
@@ -158,13 +160,23 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
 - De gegenereerde PDF is een beeld-PDF, nog zonder doorzoekbare OCR-tekst.
 - Automatische opname, zaklamp en bestanden delen zijn afhankelijk van
   browser-/apparaatondersteuning.
-- Getest: 72 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
+- Getest: 75 Node.js-tests voor hoekdetectie, perspectief, filters, PDF-structuur
   en bestandsnaam, inclusief schaduwscenario’s, lichte ondergronden, uitsnijkadergeometrie en PWA-configuratie. Een PDF met twee echte JPEG-pagina's is onafhankelijk geopend
   en gerenderd met PyMuPDF. De synthetische perspectieffoto werd correct herkend.
 - De automatische UI-test kon niet worden uitgevoerd: de beschikbare
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.18
+
+- Bij meerdere pagina’s kan elke paginategel via de greep met zes puntjes
+  worden versleept, ook over meerdere posities en in een tweekolomsweergave.
+- De tegel volgt de vinger of muis; de overige tegels schuiven naar hun plek.
+  Aan de randen wordt automatisch gescrold. Annuleren herstelt de oude volgorde.
+- Na het loslaten wordt de volgorde één keer opgeslagen. De bestaande
+  pijltjes, scanbewerking, documentenoverzicht en PDF-export blijven behouden.
+- 75 tests, inclusief slepen, annuleren, automatisch scrollen en heropenen.
 
 ## Wijzigingen 0.1.17
 

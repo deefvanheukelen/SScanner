@@ -8,13 +8,15 @@ const markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
 function browser(draft=null,settings=null,database=null){
   const nodes=new Map(),docListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
   function element(id=''){
-    const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],classList:{add(){}},
+    const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],className:'',classList:{add(...names){el.className=[...new Set((el.className||'').split(' ').filter(Boolean).concat(names))].join(' ')},remove(...names){el.className=(el.className||'').split(' ').filter(n=>!names.includes(n)).join(' ')}},
       addEventListener(name,fn){this.listeners[name]=fn},removeEventListener(name,fn){if(this.listeners[name]===fn)delete this.listeners[name]},removeAttribute(name){delete this[name]},
       setAttribute(name,value){this[name]=value},
       replaceChildren(...args){this.children=[];this.append(...args)},
-      append(...args){for(const arg of args){this.children.push(arg);arg.parent=this}},
-      insertBefore(child,ref){const where=this.children.indexOf(ref);this.children.splice(where<0?this.children.length:where,0,child);child.parent=this},
-      remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this)},
+      append(...args){for(const arg of args){if(arg.parent)arg.remove();this.children.push(arg);arg.parent=this}},
+      insertBefore(child,ref){if(child.parent)child.remove();const where=this.children.indexOf(ref);this.children.splice(where<0?this.children.length:where,0,child);child.parent=this},
+      remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null},
+      cloneNode(deep){const copy=element();copy.className=this.className;copy.textContent=this.textContent;if(deep)copy.append(...this.children.map(c=>c.cloneNode(true)));return copy},
+      setPointerCapture(id){this.captured=id},hasPointerCapture(id){return this.captured===id},releasePointerCapture(){this.captured=null},
       contains(target){return this===target||this.children.some(c=>c.contains?.(target))},
       getContext(){return new Proxy({getImageData:(x,y,w,h)=>{pixelReads.push([w,h]);return {data:new Uint8ClampedArray(w*h*4).fill(220),width:w,height:h}}},{get:(obj,key)=>obj[key]??(()=>{})})},
       getBoundingClientRect(){return {width:390,height:640,left:0,top:0}},
@@ -31,8 +33,8 @@ function browser(draft=null,settings=null,database=null){
   nodes.get('filterStage').append(nodes.get('filterTrack'));
   nodes.get('filterTrack').append(nodes.get('filterPrevious'),nodes.get('filterCurrent'),nodes.get('filterNext'));
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
-  const doc={documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
-  const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
+  const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
+  const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   // Key-aware IndexedDB mock: requests run asynchronously and transaction
   // completion happens only after all request callbacks have scheduled writes.
   // A shared map also supports a real simulated close/reopen.
@@ -76,7 +78,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.17');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.18');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -110,7 +112,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.17');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.18');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -336,4 +338,73 @@ test('When IndexedDB is unavailable the library clearly warns and retains sessio
   n.get('backButton').onclick();assert.equal(n.get('documentList').children.length,1);
   await n.get('documentList').children[0].children[0].listeners.click();
   assert.equal(n.get('documentName').value,'Tijdelijk');assert.equal(n.get('storageWarning').hidden,false);
+});
+
+// The actual bundled grip handlers and storage, with deterministic grid
+// geometry (the runtime test does not require a physical touchscreen).
+function sortGeometry(b,columns=1){
+  const n=b.nodes,list=n.get('pageList'),screen=n.get('homeScreen');
+  const width=330/columns,height=126;
+  Object.assign(screen,{scrollTop:0,scrollHeight:900,clientHeight:410,getBoundingClientRect:()=>({top:0,bottom:410})});
+  n.get('pageActions').getBoundingClientRect=()=>({top:360,bottom:410});
+  list.getBoundingClientRect=()=>({left:10,top:50-screen.scrollTop,width:330});
+  list.children.forEach(card=>{
+    Object.defineProperties(card,{
+      offsetLeft:{get:()=>list.children.indexOf(card)%columns*width},
+      offsetTop:{get:()=>Math.floor(list.children.indexOf(card)/columns)*height},
+      offsetWidth:{get:()=>width-8},
+      offsetHeight:{get:()=>height-10}
+    });
+    card.getBoundingClientRect=()=>({left:10+card.offsetLeft,top:50-screen.scrollTop+card.offsetTop,width:card.offsetWidth,height:card.offsetHeight})
+  });
+  return {list,screen}
+}
+const dragPageEvent=(x,y,id=5)=>({pointerId:id,button:0,isPrimary:true,clientX:x,clientY:y,preventDefault(){}});
+function testPages(count){
+  return Array.from({length:count},(_,i)=>{const blob=new Blob(['p'+i],{type:'image/jpeg'});return {id:String(i),name:'Scan '+(i+1),source:blob,image:blob,thumb:blob,base:blob,filter:'color',format:'a4',turns:0}})
+}
+test('Page grip previews a multi-position move, saves exactly once upon release and preserves order on reopen',async()=>{
+  const b=await boot(browser({name:'Volgorde',pages:testPages(4)})),n=b.nodes;
+  const {list}=sortGeometry(b),initial=[...list.children],before=b.writes.length;
+  const grip=initial[0].children[2];
+  assert.equal(grip.className,'page-drag-handle');assert.equal(grip.title,'Versleep om de volgorde te wijzigen');
+  grip.listeners.pointerdown(dragPageEvent(310,70));
+  list.listeners.pointermove(dragPageEvent(310,70+2*126));
+  assert.deepEqual(list.children,[initial[1],initial[2],initial[0],initial[3]]);
+  assert.equal(b.writes.length,before,'hover never writes the document');
+  assert.equal(b.context.document.body.children.length,1,'drag has a floating visible preview');
+  list.listeners.pointerup(dragPageEvent(310,70+2*126));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(b.context.document.body.children.length,0);
+  assert.equal(b.writes.length,before+1);
+  assert.deepEqual(b.writes.at(-1).pages.map(p=>p.id),['1','2','0','3']);
+  // A page-level arrow still performs an adjacent move after dragging.
+  await n.get('pageList').children[2].children[1].children[2].children[1].listeners.click();
+  const reopened=await boot(browser(null,null,b.data));
+  const names=reopened.nodes.get('pageList').children.map(card=>card.children[1].children[0].textContent);
+  assert.deepEqual(names,['Scan 2','Scan 1','Scan 3','Scan 4']);
+});
+test('Dragging a page in the two-column layout can be cancelled or released in a new column without duplicate pages',async()=>{
+  const b=await boot(browser({pages:testPages(4)})),{list}=sortGeometry(b,2),initial=[...list.children],before=b.writes.length;
+  const grip=initial[0].children[2];
+  // Small accidental motion and a second pointer never change ordering.
+  grip.listeners.pointerdown(dragPageEvent(145,70));list.listeners.pointermove(dragPageEvent(146,71));list.listeners.pointerup(dragPageEvent(146,71));
+  assert.deepEqual(list.children,initial);assert.equal(b.writes.length,before);
+  grip.listeners.pointerdown(dragPageEvent(145,70));list.listeners.pointermove(dragPageEvent(310,196,6));
+  assert.deepEqual(list.children,initial);
+  list.listeners.pointermove(dragPageEvent(310,196));assert.deepEqual(list.children,[initial[1],initial[2],initial[3],initial[0]]);
+  list.listeners.pointercancel(dragPageEvent(310,196));assert.deepEqual(list.children,initial);assert.equal(b.writes.length,before);
+  grip.listeners.pointerdown(dragPageEvent(145,70));list.listeners.pointermove(dragPageEvent(310,196));list.listeners.pointerup(dragPageEvent(310,196));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(b.writes.at(-1).pages.map(p=>p.id),['1','2','3','0']);
+});
+test('A page drag auto-scrolls the list near its edge and cancellation restores the original order',async()=>{
+  const b=await boot(browser({pages:testPages(6)})),{list,screen}=sortGeometry(b),initial=[...list.children],before=b.writes.length;
+  let frame=null;b.context.requestAnimationFrame=fn=>{frame=fn;return 99};b.context.cancelAnimationFrame=()=>{frame=null};
+  initial[0].children[2].listeners.pointerdown(dragPageEvent(310,70));
+  list.listeners.pointermove(dragPageEvent(310,350));
+  assert.ok(frame);for(let i=0;i<5;i++){const tick=frame;assert.ok(tick);tick()}
+  assert.ok(screen.scrollTop>0);
+  list.listeners.pointercancel(dragPageEvent(310,350));assert.deepEqual(list.children,initial);
+  assert.equal(b.writes.length,before);assert.equal(frame,null);
 });
