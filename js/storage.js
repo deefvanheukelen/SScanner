@@ -58,10 +58,13 @@ export function saveDocument(doc){
     },fail)
   }))
 }
-export function deleteStoredDocument(id){
+export function deleteStoredDocument(id){return deleteStoredDocuments([id])}
+export function deleteStoredDocuments(ids){
+  const selected=new Set(ids);
   return queue(()=>transaction('readwrite',(store,finish,fail)=>{
     get(store,INDEX,index=>{
-      store.delete(PREFIX+id);store.put((Array.isArray(index)?index:[]).filter(item=>item.id!==id),INDEX);finish(id)
+      for(const id of selected)store.delete(PREFIX+id);
+      store.put((Array.isArray(index)?index:[]).filter(item=>!selected.has(item.id)),INDEX);finish(ids)
     },fail)
   }))
 }

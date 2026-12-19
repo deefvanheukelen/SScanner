@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.18
+# Sumpel Scanner — versie 0.1.19
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,18 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.19
+
+- Selecteer meerdere documenten en verwijder ze in één actie, of exporteer
+  de gekozen documenten als afzonderlijke PDF’s (ZIP-download of gezamenlijk
+  delen waar het toestel dat ondersteunt) of als één gezamenlijke PDF.
+- Selecteer meerdere pagina’s voor gelijktijdige verwijdering. De gewone
+  sleep- en pijlbediening blijft beschikbaar buiten de selectiemodus.
+- Opslaan of annuleren van wijzigingen aan een bestaande pagina houdt de
+  gebruiker in dezelfde editor. Swipe daarna direct naar een andere pagina.
+  De terugknop verlaat de editor; nieuwe scans keren na opslaan terug naar de lijst.
+- Nieuwe PWA-cacheversie; bestaande lokale documenten blijven behouden.
 
 ## Wijzigingen 0.1.18
 

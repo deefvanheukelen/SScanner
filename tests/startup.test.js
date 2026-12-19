@@ -33,8 +33,8 @@ function browser(draft=null,settings=null,database=null){
   nodes.get('filterStage').append(nodes.get('filterTrack'));
   nodes.get('filterTrack').append(nodes.get('filterPrevious'),nodes.get('filterCurrent'),nodes.get('filterNext'));
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
-  const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
-  const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
+  const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},querySelector(){return {value:'normal'}},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
+  const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   // Key-aware IndexedDB mock: requests run asynchronously and transaction
   // completion happens only after all request callbacks have scheduled writes.
   // A shared map also supports a real simulated close/reopen.
@@ -78,7 +78,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.18');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.19');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -112,7 +112,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.18');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.19');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -242,6 +242,8 @@ test('Mixed-format PDF keeps each page format, and changing a page format is ref
   await n.get('pageList').children[1].children[0].listeners.click();
   n.get('filterPaper').value='a3';n.get('filterPaper').onchange();
   await new Promise(resolve=>setImmediate(resolve));await n.get('savePage').onclick();
+  assert.equal(n.get('filterScreen').hidden,false);assert.equal(n.get('filterPageNumber').textContent,'2 / 2');
+  n.get('backButton').onclick();
   n.get('pageList').children[1].children[1].children[2].children[4].listeners.click();
   assert.equal(n.get('exportPaper').value,'a3');
 });
@@ -407,4 +409,74 @@ test('A page drag auto-scrolls the list near its edge and cancellation restores 
   assert.ok(screen.scrollTop>0);
   list.listeners.pointercancel(dragPageEvent(310,350));assert.deepEqual(list.children,initial);
   assert.equal(b.writes.length,before);assert.equal(frame,null);
+});
+
+test('Save and cancel edits on an existing page stay in preview and permit swipe in both directions',async()=>{
+  const b=await boot(browser({pages:recipePages(5)})),n=b.nodes,stage=n.get('filterStage'),track=n.get('filterTrack');
+  const touch=(name,x)=>stage.listeners[name]({changedTouches:[{identifier:1,clientX:x,clientY:300}],preventDefault(){}});
+  const swipe=async(from,to)=>{touch('touchstart',from);touch('touchmove',to);touch('touchend',to);track.listeners.transitionend?.({target:track,propertyName:'transform'});await new Promise(resolve=>setImmediate(resolve))};
+  await n.get('pageList').children[2].children[0].listeners.click();
+  const before=b.writes.length;
+  await n.get('rotatePreview').onclick();await n.get('savePage').onclick();
+  assert.equal(n.get('filterScreen').hidden,false);assert.equal(n.get('filterPageNumber').textContent,'3 / 5');
+  assert.equal(b.writes.length,before+1);assert.equal(b.writes.at(-1).pages[2].turns,1);
+  await n.get('rotatePreview').onclick();await n.get('cancelFilter').onclick();
+  assert.equal(n.get('filterScreen').hidden,false);assert.equal(n.get('filterPageNumber').textContent,'3 / 5');assert.ok(!n.get('confirmDialog').open);assert.equal(b.writes.length,before+1);
+  // A subsequent edit starts from the saved turn, not the discarded one.
+  await n.get('rotatePreview').onclick();await n.get('savePage').onclick();assert.equal(b.writes.at(-1).pages[2].turns,2);
+  await swipe(320,130);assert.equal(n.get('filterPageNumber').textContent,'4 / 5');
+  await swipe(70,240);assert.equal(n.get('filterPageNumber').textContent,'3 / 5');
+  await n.get('savePage').onclick();await n.get('cancelFilter').onclick();assert.equal(n.get('filterScreen').hidden,false);
+  n.get('backButton').onclick();assert.equal(n.get('homeScreen').hidden,false);
+});
+test('Page tiles multi-select and delete, cancelling leaves all pages intact, and no reorder handles in selection',async()=>{
+  const b=await boot(browser({name:'Pagina’s',pages:testPages(5)})),n=b.nodes,list=n.get('pageList');
+  n.get('selectPages').onclick();assert.equal(n.get('pageActions').hidden,true);assert.equal(n.get('pageBulkActions').hidden,false);assert.equal(n.get('deletePages').disabled,true);
+  list.children[1].children[0].listeners.click();list.children[3].children[2].listeners.click();
+  assert.equal(n.get('pageCount').textContent,'2 geselecteerd');assert.match(list.children[1].className,/is-selected/);assert.doesNotMatch(list.children[1].className,/page-sortable/);
+  let deleting=n.get('deletePages').onclick();n.get('confirmNo').onclick();await deleting;assert.equal(list.children.length,5);
+  const writes=b.writes.length;
+  deleting=n.get('deletePages').onclick();n.get('confirmYes').onclick();await deleting;
+  assert.equal(n.get('pageActions').hidden,false);assert.equal(n.get('pageCount').textContent,"3 pagina's");
+  assert.equal(b.writes.length,writes+1);assert.deepEqual(b.writes.at(-1).pages.map(p=>p.id),['0','2','4']);
+  const reopened=await boot(browser(null,null,b.data));assert.equal(reopened.nodes.get('pageList').children.length,3);
+  n.get('selectPages').onclick();n.get('selectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'3 geselecteerd');
+  n.get('selectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'0 geselecteerd');
+  n.get('backButton').onclick();assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageActions').hidden,false);
+});
+function recipePages(count){
+  const q=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
+  return testPages(count).map(p=>({...p,points:q,preview:p.image,recipeVersion:1,geometryVersion:2,format:'a4'}))
+}
+function libraryOf(docs){
+  const data=new Map(),index=[];
+  docs.forEach((d,i)=>{const doc={id:'d'+i,name:d.name,pages:recipePages(d.count),updatedAt:100-i};data.set('document:'+doc.id,doc);index.push({id:doc.id,name:doc.name,updatedAt:doc.updatedAt,pageCount:doc.pages.length,thumb:doc.pages[0]?.thumb||null})});
+  data.set('documents-index',index);return data
+}
+test('Document tile multi-selection, cancellation and atomic bulk deletion survive reopening',async()=>{
+  const b=await boot(browser(null,null,libraryOf([{name:'Een',count:1},{name:'Twee',count:2},{name:'Drie',count:1}])),{open:false}),n=b.nodes,list=n.get('documentList');
+  n.get('selectDocuments').onclick();n.get('selectAllDocuments').onclick();assert.equal(n.get('documentCount').textContent,'3 geselecteerd');
+  list.children[1].children[1].children[0].listeners.click();assert.equal(n.get('documentCount').textContent,'2 geselecteerd');
+  let deleting=n.get('deleteDocuments').onclick();n.get('confirmNo').onclick();await deleting;assert.equal(list.children.length,3);
+  deleting=n.get('deleteDocuments').onclick();n.get('confirmYes').onclick();await deleting;
+  assert.equal(n.get('documentCount').textContent,'1 document');assert.equal(n.get('documentActions').hidden,false);
+  assert.deepEqual([...b.data.keys()].sort(),['document:d1','documents-index']);assert.equal(b.data.get('document:d1').pages.length,2);
+  const reopened=await boot(browser(null,null,b.data),{open:false});assert.equal(reopened.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Twee');
+});
+test('Selected documents export as a ZIP with unique PDF filenames or one combined PDF; share sends both files',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Zelfde',count:1},{name:'Zelfde',count:2},{name:'Niet geselecteerd',count:1}]));
+  const generated=[];b.context.URL=class extends URL{static createObjectURL(blob){if(blob.type==='application/pdf'||blob.type==='application/zip')generated.push(blob);return URL.createObjectURL(blob)}};
+  let shared=null;b.context.navigator.share=async data=>{shared=data};b.context.navigator.canShare=()=>true;
+  await boot(b,{open:false});const n=b.nodes,list=n.get('documentList');
+  n.get('selectDocuments').onclick();list.children[0].children[0].listeners.click();list.children[1].children[0].listeners.click();
+  await n.get('exportDocuments').onclick();
+  assert.equal(n.get('exportGroupOptions').hidden,false);assert.equal(n.get('exportGrouping').value,'separate');assert.equal(n.get('fileExtension').textContent,'.zip');assert.equal(n.get('exportPageCount').textContent,"3 pagina's");
+  await n.get('downloadPdf').onclick();assert.match(n.get('pdfResultText').textContent,/Documenten\.zip/);
+  const zip=generated.at(-1);assert.equal(zip.type,'application/zip');const data=Buffer.from(await zip.arrayBuffer());
+  assert.equal(data.readUInt32LE(0),0x04034b50);assert.ok(data.includes(Buffer.from('Zelfde.pdf')));assert.ok(data.includes(Buffer.from('Zelfde (2).pdf')));assert.ok(!data.includes(Buffer.from('Niet geselecteerd')));
+  await n.get('sharePdf').onclick();assert.deepEqual(Array.from(shared.files,f=>f.name),['Zelfde.pdf','Zelfde (2).pdf']);
+  n.get('exportGrouping').value='combined';n.get('exportGrouping').onchange();assert.equal(n.get('fileExtension').textContent,'.pdf');assert.equal(n.get('pdfResult').hidden,true);
+  await n.get('downloadPdf').onclick();assert.match(n.get('pdfResultText').textContent,/Documenten\.pdf/);
+  const pdf=Buffer.from(await generated.at(-1).arrayBuffer()).toString('latin1');assert.match(pdf,/\/Count 3\b/);
+  n.get('backButton').onclick();assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentCount').textContent,'2 geselecteerd');
 });

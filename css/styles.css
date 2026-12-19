@@ -105,3 +105,17 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .page-drag-ghost{position:fixed!important;top:0;left:0;margin:0;z-index:25;pointer-events:none;opacity:.97;box-shadow:0 12px 32px #12334d40;border-color:var(--blue);will-change:transform;user-select:none}
 .page-dragging{user-select:none}
 .page-dragging .page-drag-handle{cursor:grabbing}
+
+/* Explicit multi-selection: the large tile remains the touch target. */
+.section-heading .page-summary{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.selection-toggle{min-height:40px;padding:7px 10px;border:1px solid var(--blue);border-radius:8px;color:var(--blue-deep);background:white;font-weight:600;white-space:nowrap;cursor:pointer}
+.selection-toggle[aria-pressed="true"]{color:white;background:var(--blue)}
+.selection-tools{display:flex;justify-content:flex-end;margin-bottom:10px}
+.selection-tools .button{min-height:42px}
+.selectable-card{grid-template-columns:clamp(62px,22%,88px) minmax(0,1fr) 32px;align-items:center;cursor:pointer;transition:background .12s,border-color .12s}
+.selectable-card.is-selected{background:#e8f2ff;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.selection-check{display:grid;place-items:center;width:30px;height:30px;border:2px solid #93aec8;border-radius:8px;color:white;background:white;font-size:21px;font-weight:700;cursor:pointer}
+.is-selected .selection-check{background:var(--blue);border-color:var(--blue)}
+.bulk-delete{color:var(--red);border-color:#e4a8ae}
+#exportGroupOptions select{width:100%;margin-bottom:6px}
+#exportGroupHint{font-size:14px;color:var(--muted)}
