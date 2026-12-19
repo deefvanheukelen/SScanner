@@ -6,7 +6,7 @@ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const scripts=[...html.matchAll(/<script id="(sumpel-(?:bootstrap|runtime))">([\s\S]*?)<\/script>/g)];
 const markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
 function browser(draft=null,settings=null,database=null){
-  const nodes=new Map(),docListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
+  const nodes=new Map(),docListeners={},windowListeners={},pixelReads=[],encodes=[],writes=[],savedSettings={value:settings?JSON.stringify(settings):null};
   function element(id=''){
     const el={id,style:{},hidden:false,disabled:false,dataset:{},listeners:{},children:[],className:'',classList:{add(...names){el.className=[...new Set((el.className||'').split(' ').filter(Boolean).concat(names))].join(' ')},remove(...names){el.className=(el.className||'').split(' ').filter(n=>!names.includes(n)).join(' ')}},
       addEventListener(name,fn){this.listeners[name]=fn},removeEventListener(name,fn){if(this.listeners[name]===fn)delete this.listeners[name]},removeAttribute(name){delete this[name]},
@@ -34,7 +34,8 @@ function browser(draft=null,settings=null,database=null){
   nodes.get('filterTrack').append(nodes.get('filterPrevious'),nodes.get('filterCurrent'),nodes.get('filterNext'));
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
   const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},querySelector(){return {value:'normal'}},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
-  const context={document:doc,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
+  const history={state:null,entries:0,pushState(state){this.state=state;this.entries++},back(){this.state=null;this.entries=Math.max(0,this.entries-1);return windowListeners.popstate?.({state:null})}};
+  const context={document:doc,history,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(name,fn){windowListeners[name]=fn},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   // Key-aware IndexedDB mock: requests run asynchronously and transaction
   // completion happens only after all request callbacks have scheduled writes.
   // A shared map also supports a real simulated close/reopen.
@@ -44,6 +45,7 @@ function browser(draft=null,settings=null,database=null){
       let pending=0,finished=false;
       const tx={objectStore(){return {
         get(key){const r={};schedule(()=>{r.result=structuredClone(data.get(key));r.onsuccess?.()});return r},
+        getAllKeys(){const r={};schedule(()=>{r.result=[...data.keys()];r.onsuccess?.()});return r},
         put(value,key){const copy=structuredClone(value);schedule(()=>{data.set(key,copy);if(key.startsWith('document:'))writes.push(copy)})},
         delete(key){schedule(()=>data.delete(key))}
       }},abort(){finished=true;tx.onabort?.()}};
@@ -58,7 +60,7 @@ function browser(draft=null,settings=null,database=null){
     const video=nodes.get('video');Object.assign(video,{videoWidth:width,videoHeight:height,readyState:1,play:async()=>{}});
     context.navigator.mediaDevices={getUserMedia:async()=>{const track={stop(){},getCapabilities(){return {}}};return {getTracks:()=>[track],getVideoTracks:()=>[track]}}};
   }
-  return {context:vm.createContext(context),nodes,docListeners,savedSettings,enableCamera,pixelReads,encodes,writes,data};
+  return {context:vm.createContext(context),nodes,docListeners,windowListeners,history,savedSettings,enableCamera,pixelReads,encodes,writes,data};
 }
 async function boot(b,{open=true}={}){
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(b.context);
@@ -78,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.19');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.20');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -112,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.19');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.20');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -479,4 +481,92 @@ test('Selected documents export as a ZIP with unique PDF filenames or one combin
   await n.get('downloadPdf').onclick();assert.match(n.get('pdfResultText').textContent,/Documenten\.pdf/);
   const pdf=Buffer.from(await generated.at(-1).arrayBuffer()).toString('latin1');assert.match(pdf,/\/Count 3\b/);
   n.get('backButton').onclick();assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentCount').textContent,'2 geselecteerd');
+});
+
+test('Update repairs a missing or incomplete document index, including old drafts, without changing original scans',async()=>{
+  const db=libraryOf([{name:'Oud document',count:2},{name:'Niet in index',count:3}]);
+  const original=db.get('document:d0'),orphan=db.get('document:d1');
+  const draft={name:'Oud concept',pages:recipePages(1)};
+  db.set('current',draft);
+  // A stale summary and an interrupted earlier migration must not hide records.
+  db.set('documents-index',[{id:'d0',name:original.name,pageCount:2,updatedAt:100,thumb:original.pages[0].thumb},{id:'missing',name:'Niet bestaand',pageCount:1}]);
+  const b=await boot(browser(null,null,db),{open:false}),n=b.nodes;
+  assert.equal(n.get('documentCount').textContent,'3 documenten');
+  assert.equal(db.has('current'),false);
+  assert.deepEqual(db.get('document:d0'),original);assert.deepEqual(db.get('document:d1'),orphan);
+  assert.equal(db.get('document:legacy-current').name,'Oud concept');
+  const bytes=await db.get('document:legacy-current').pages[0].source.text();assert.equal(bytes,await draft.pages[0].source.text());
+  const reloaded=await boot(browser(null,null,db),{open:false});assert.equal(reloaded.nodes.get('documentCount').textContent,'3 documenten');
+  // An old version writing a second draft cannot overwrite the migrated one.
+  db.set('current',{name:'Nieuw oud concept',pages:recipePages(2)});
+  const again=await boot(browser(null,null,db),{open:false});assert.equal(again.nodes.get('documentCount').textContent,'4 documenten');
+  assert.equal(db.get('document:legacy-current').name,'Oud concept');
+  assert.equal(db.get('document:legacy-recovered-1').name,'Nieuw oud concept');
+});
+test('Slow database opening keeps the loading indication until the actual documents are retrieved',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Bewaard',count:2}]));
+  const n=b.nodes,open=b.context.indexedDB.open;let resume;
+  b.context.indexedDB.open=()=>{const req=open();const proxy={result:req.result};req.onsuccess=()=>{resume=()=>proxy.onsuccess()};return proxy};
+  for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(b.context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('documentsLoading').hidden,false);assert.equal(n.get('documentsEmpty').hidden,true);assert.equal(n.get('newDocument').disabled,true);
+  resume();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('documentCount').textContent,'1 document');assert.equal(n.get('documentsLoading').hidden,true);
+  assert.equal(n.get('newDocument').disabled,false);
+});
+test('After temporary database failure, retry merges documents already on disk and saves session-only documents',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Reeds opgeslagen',count:1}])),n=b.nodes;
+  const idb=b.context.indexedDB;b.context.indexedDB=undefined;await boot(b,{open:false});
+  assert.equal(n.get('documentsEmpty').hidden,true);assert.equal(n.get('documentsStorageWarning').hidden,false);
+  n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();n.get('backButton').onclick();
+  b.context.indexedDB=idb;await n.get('retryDocumentsStorage').onclick();
+  assert.equal(n.get('documentsStorageWarning').hidden,true);assert.equal(n.get('documentCount').textContent,'2 documenten');
+  assert.equal(b.data.get('document:d0').name,'Reeds opgeslagen');
+  const reload=await boot(browser(null,null,b.data),{open:false});assert.equal(reload.nodes.get('documentCount').textContent,'2 documenten');
+});
+test('Persistent local storage is requested once and never deletes stored documents even if permission is denied',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Bewaard',count:1}]));
+  let calls=0;b.context.navigator.storage={persisted:async()=>false,persist:async()=>{calls++;return false}};
+  await boot(b,{open:false});const n=b.nodes;
+  await n.get('documentList').children[0].children[0].listeners.click();await new Promise(resolve=>setImmediate(resolve));
+  n.get('backButton').onclick();n.get('menuButton').onclick();assert.equal(calls,1);
+  assert.match(n.get('localStorageStatus').textContent,/Wis geen websitegegevens/);
+  assert.equal(b.data.get('document:d0').pages.length,1);
+});
+test('System Back leaves the saved-page editor for its pages, then the document library, without closing the app',async()=>{
+  const b=await boot(browser({pages:recipePages(3)})),n=b.nodes;
+  assert.equal(b.history.entries,1);
+  await n.get('pageList').children[1].children[0].listeners.click();
+  assert.match(b.context.document.body.className,/editor-active/);
+  assert.equal(n.get('backButton').hidden,false);
+  await n.get('rotatePreview').onclick();await n.get('savePage').onclick();
+  assert.equal(n.get('filterPageNumber').textContent,'2 / 3');
+  await b.history.back();assert.equal(n.get('homeScreen').hidden,false);
+  assert.doesNotMatch(b.context.document.body.className,/editor-active/);
+  assert.equal(b.history.entries,1);
+  await b.history.back();assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentList').children.length,1);
+  assert.equal(b.history.entries,1);
+});
+test('System Back respects the pending-edit confirmation, dismisses dialogs and selection before leaving a screen',async()=>{
+  const b=await boot(browser({pages:recipePages(2)})),n=b.nodes;
+  await n.get('pageList').children[0].children[0].listeners.click();await n.get('rotatePreview').onclick();
+  const waiting=b.history.back();assert.equal(n.get('confirmDialog').open,true);
+  await b.history.back();await waiting;
+  assert.equal(n.get('filterScreen').hidden,false);assert.equal(n.get('confirmDialog').open,false);
+  const leaving=b.history.back();n.get('confirmYes').onclick();await leaving;
+  assert.equal(n.get('homeScreen').hidden,false);
+  n.get('selectPages').onclick();await b.history.back();assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageBulkActions').hidden,true);
+  n.get('menuButton').onclick();await b.history.back();assert.equal(n.get('settingsDialog').open,false);assert.equal(n.get('homeScreen').hidden,false);
+  await b.history.back();assert.equal(n.get('documentsScreen').hidden,false);
+});
+test('System Back follows the camera -> crop -> improve path in reverse for a new scan',async()=>{
+  const b=browser();b.enableCamera();await boot(b);const n=b.nodes;
+  await n.get('scanButton').onclick();await n.get('captureButton').onclick();
+  assert.equal(n.get('cropScreen').hidden,false);
+  n.get('fullImage').onclick();await n.get('confirmCrop').onclick();
+  assert.equal(n.get('filterScreen').hidden,false);
+  await b.history.back();assert.equal(n.get('cropScreen').hidden,false);
+  await b.history.back();assert.equal(n.get('cameraScreen').hidden,false);
+  await b.history.back();assert.equal(n.get('homeScreen').hidden,false);
+  await b.history.back();assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentList').children.length,0);
 });

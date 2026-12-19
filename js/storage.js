@@ -2,7 +2,23 @@
 // startup. Keep the existing database/store so older scans migrate atomically.
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current';
 let dbPromise,chain=Promise.resolve();
-function open(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('IndexedDB niet beschikbaar'));return}const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE);req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)};req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Opslag geblokkeerd'))});return dbPromise}
+function open(){
+  if(!dbPromise){
+    const opening=new Promise((resolve,reject)=>{
+      if(!window.indexedDB){reject(new Error('IndexedDB niet beschikbaar'));return}
+      const req=indexedDB.open(DB,1);let failed=false;
+      const fail=error=>{failed=true;reject(error)};
+      req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};
+      req.onsuccess=()=>{
+        if(failed){req.result.close();return}
+        req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)
+      };
+      req.onerror=()=>fail(req.error);req.onblocked=()=>fail(new Error('Opslag geblokkeerd'))
+    });
+    dbPromise=opening;opening.catch(()=>{if(dbPromise===opening)dbPromise=null})
+  }
+  return dbPromise
+}
 function queue(job){const next=chain.catch(()=>{}).then(job);chain=next;return next}
 async function transaction(mode,work){
   const db=await open();
@@ -25,25 +41,66 @@ export function documentSummary(doc){
   const pages=Array.isArray(doc.pages)?doc.pages:[],first=pages[0];
   return {id:doc.id,name:doc.name||'',pageCount:pages.length,thumb:first?.thumb||first?.image||null,updatedAt:doc.updatedAt||0}
 }
+// The index is a cache, not the source of truth. Discover record keys without
+// loading every original photo; repair only missing summaries. Also recover a
+// legacy draft even if an earlier release created an empty or incomplete index.
 export function readDocuments(){
   return queue(()=>transaction('readwrite',(store,finish,fail)=>{
-    get(store,INDEX,index=>{
-      if(Array.isArray(index)){finish(index);return}
-      // Upgrade the single pre-0.1.17 draft once. All writes and the old
-      // record's removal commit together; a failed migration leaves it intact.
-      get(store,LEGACY,draft=>{
-        const pages=Array.isArray(draft?.pages)?draft.pages:[],name=typeof draft?.name==='string'?draft.name:'';
-        const index=[];
-        if(pages.length||name.trim()){
-          const doc={id:'legacy-current',name,pages,updatedAt:Date.now()};
-          store.put(doc,PREFIX+doc.id);index.push(documentSummary(doc))
+    get(store,INDEX,saved=>{
+      const request=store.getAllKeys();
+      request.onerror=()=>fail(request.error);
+      request.onsuccess=()=>{try{
+        const keys=request.result.filter(key=>typeof key==='string');
+        const records=keys.filter(key=>key.startsWith(PREFIX));
+        const ids=new Set(records.map(key=>key.slice(PREFIX.length)));
+        const index=new Map();let changed=!Array.isArray(saved);
+        for(const entry of Array.isArray(saved)?saved:[]){
+          if(!entry||!ids.has(entry.id)||index.has(entry.id)||!Number.isInteger(entry.pageCount)||typeof entry.name!=='string'){changed=true;continue}
+          index.set(entry.id,entry)
         }
-        store.put(index,INDEX);
-        if(draft)store.delete(LEGACY);
-        finish(index)
-      },fail)
+        const missing=records.filter(key=>!index.has(key.slice(PREFIX.length)));
+        let position=0;
+        function commit(){
+          const list=[...index.values()];
+          if(changed)store.put(list,INDEX);
+          finish(list)
+        }
+        function recoverLegacy(){
+          if(!keys.includes(LEGACY)){commit();return}
+          get(store,LEGACY,draft=>{
+            const pages=Array.isArray(draft?.pages)?draft.pages:[],name=typeof draft?.name==='string'?draft.name:'';
+            if(pages.length||name.trim()){
+              let id='legacy-current',suffix=1;
+              // Never overwrite an existing migrated document.
+              while(ids.has(id))id='legacy-recovered-'+suffix++;
+              const doc={id,name,pages,updatedAt:Date.now()};
+              store.put(doc,PREFIX+id);index.set(id,documentSummary(doc))
+            }
+            store.delete(LEGACY);changed=true;commit()
+          },fail)
+        }
+        function recoverNext(){
+          if(position===missing.length){recoverLegacy();return}
+          const key=missing[position++],id=key.slice(PREFIX.length);
+          get(store,key,doc=>{
+            if(doc&&Array.isArray(doc.pages)){
+              index.set(id,documentSummary({...doc,id}));changed=true
+            }
+            recoverNext()
+          },fail)
+        }
+        recoverNext()
+      }catch(error){fail(error)}}
     },fail)
   }))
+}
+// Persistent storage is browser-managed: granted means lower eviction risk,
+// not protection from explicit clearing of site data or device loss.
+export async function protectStorage(){
+  try{
+    if(await navigator.storage?.persisted?.())return true;
+    return Boolean(await navigator.storage?.persist?.())
+  }catch{return false}
 }
 export async function readDocument(id){
   await chain.catch(()=>{});

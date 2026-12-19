@@ -53,3 +53,19 @@ test('PWA manifest requests standalone without browser title bar or immersive fu
   assert.equal(new Set(ids).size,ids.length);
   for(const [,id] of app.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(id),'missing DOM id: '+id);
 });
+
+test('Editor is contained in the main layout instead of covering the global back arrow',async()=>{
+  const html=await read('index.html');
+  assert.match(html,/#cropScreen:not\(\[hidden\]\),#filterScreen:not\(\[hidden\]\)\{\s*position:relative;/);
+  assert.match(html,/body\.editor-active \.topbar\{min-height:calc\(44px/);
+});
+test('Service worker activation removes only older app-shell caches, not unrelated data',async()=>{
+  const vm=await import('node:vm');
+  const sw=await read('sw.js'),version=JSON.parse(await read('package.json')).version,events={},removed=[];
+  const caches={keys:async()=>['sumpel-scan-v0.1.18','sumpel-scan-v0.1.19','sumpel-scan-v'+version,'sumpel-scan-documents','another-app'],delete:async key=>{removed.push(key)}};
+  let claimed=false;
+  const context={caches,self:{addEventListener:(name,fn)=>{events[name]=fn},clients:{claim(){claimed=true}}},indexedDB:{deleteDatabase(){throw Error('Document database must not be deleted')}}};
+  vm.runInNewContext(sw,context);
+  let completion;events.activate({waitUntil:p=>{completion=p}});await completion;
+  assert.deepEqual(removed,['sumpel-scan-v0.1.18','sumpel-scan-v0.1.19']);assert.equal(claimed,true)
+});

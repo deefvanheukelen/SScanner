@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.19
+# Sumpel Scanner — versie 0.1.20
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,15 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.20
+
+- De editor heeft opnieuw een compacte, bereikbare terugpijl. De Android-/browser-terugknop volgt dezelfde schermnavigatie, inclusief dialoogvensters en onbewaarde edits.
+- Een update vervangt alleen de app-shell-cache: manifest-ID, host/scope en IndexedDB-database blijven gelijk.
+- De documentenlijst wordt hersteld uit bestaande opslagrecords wanneer de index ontbreekt of onvolledig is. Een overgebleven oud concept wordt atomair gemigreerd zonder bestaande documenten te overschrijven.
+- Een trage opslag toont een laadstatus, geen lege lijst. Na een opslagfout kun je de opslag opnieuw proberen, inclusief nog niet opgeslagen documenten.
+- De browser wordt gevraagd lokale opslag te beschermen tegen automatische opruiming. Toestemming daarvoor verschilt per browser; dit is geen back-up.
+- Behoud dezelfde URL, browser en gebruikersprofiel bij updates. Verwijder geen sitegegevens/appgegevens; daarmee kan IndexedDB definitief gewist worden. Een andere host (zoals deeflab.com) deelt de lokale opslag van GitHub Pages niet. Exporteer belangrijke scans vooraf.
 
 ## Wijzigingen 0.1.19
 

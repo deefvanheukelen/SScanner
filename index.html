@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.19">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.19">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.19">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.20">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.20">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.20">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -142,9 +142,12 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
   <style>
     /* Exact image-workspace dimensions and touch behavior, independent of old cached CSS. */
     #cropScreen:not([hidden]),#filterScreen:not([hidden]){
-      position:fixed;inset:0;z-index:7;display:grid;grid-template-rows:minmax(0,1fr) auto auto;
-      width:100%;height:100%;height:100dvh;min-height:0;overflow:hidden;padding-top:env(safe-area-inset-top);background:#26333e;
+      position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto;
+      width:100%;height:100%;min-height:0;overflow:hidden;background:#26333e;
     }
+    body.editor-active .topbar{min-height:calc(44px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);padding-bottom:0;gap:6px}
+    body.editor-active .topbar .icon-button{width:44px;height:44px;flex-shrink:0}
+    body.editor-active .topbar h1{font-size:18px}
     #filterScreen:not([hidden]){grid-template-rows:minmax(0,1fr) auto auto auto}
     #cropStage,#filterStage{position:relative;display:block;width:100%;height:100%;min-height:0;max-width:none;align-self:stretch;margin:0;padding:0;border-radius:0;overflow:hidden;touch-action:none}
     #cropStage,#filterStage,#cropStage *,#filterStage *{touch-action:none!important}
@@ -166,7 +169,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon.svg?v=0.1.19" alt="" width="32" height="32"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon.svg?v=0.1.20" alt="" width="32" height="32"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -177,8 +180,9 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <button id="installHome" class="button secondary install-home full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
         <div class="section-heading"><h2>Documenten</h2><div class="page-summary"><span id="documentCount" class="count">0 documenten</span><button id="selectDocuments" class="selection-toggle" type="button" hidden>Selecteren</button></div></div>
         <div id="documentSelectionTools" class="selection-tools" hidden><button id="selectAllDocuments" class="button secondary" type="button">Alles selecteren</button></div>
-        <p id="documentsStorageWarning" class="notice" hidden>Lokale opslag is niet beschikbaar. Exporteer belangrijke documenten voordat je de app sluit.</p>
-        <div id="documentsEmpty" class="empty-state"><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p></div>
+        <div id="documentsStorageWarning" class="notice" hidden>Lokale opslag is niet beschikbaar. Je documenten kunnen tijdelijk onzichtbaar zijn. Exporteer niet-bewaarde scans voordat je de app sluit.<button id="retryDocumentsStorage" class="button secondary full" type="button" style="margin-top:8px">Opslag opnieuw proberen</button></div>
+        <p id="documentsLoading" class="notice" role="status">Documenten laden…</p>
+        <div id="documentsEmpty" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p></div>
         <div id="documentList" class="page-list document-list" aria-label="Opgeslagen documenten"></div>
       </div>
       <div id="documentActions" class="bottom-bar document-actions"><button id="newDocument" type="button" disabled class="button primary large full"><svg><use href="#i-plus"/></svg>Nieuw document</button></div>
@@ -194,7 +198,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
           <h2>Scan je eerste pagina</h2><p>Richt je camera op een document of kies een bestaande foto.</p>
         </div>
         <div id="pageList" class="page-list" aria-label="Gescande pagina's"></div>
-        <p id="storageWarning" class="notice" hidden>Automatisch bewaren is niet beschikbaar. Exporteer je PDF voordat je deze app sluit.</p>
+        <div id="storageWarning" class="notice" hidden>Automatisch bewaren is niet beschikbaar. Exporteer je PDF voordat je deze app sluit.<button id="retryPageStorage" class="button secondary full" type="button" style="margin-top:8px">Opslag opnieuw proberen</button></div>
       </div>
       <div class="bottom-bar home-actions" id="pageActions">
         <button id="importButton" disabled class="button secondary"><svg><use href="#i-image"/></svg>Foto</button>
@@ -256,7 +260,8 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.19</p>
+    <p id="localStorageStatus" class="small-text" hidden></p>
+    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.20</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -917,7 +922,23 @@ const __storage=(()=>{
 // startup. Keep the existing database/store so older scans migrate atomically.
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current';
 let dbPromise,chain=Promise.resolve();
-function open(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('IndexedDB niet beschikbaar'));return}const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE);req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)};req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Opslag geblokkeerd'))});return dbPromise}
+function open(){
+  if(!dbPromise){
+    const opening=new Promise((resolve,reject)=>{
+      if(!window.indexedDB){reject(new Error('IndexedDB niet beschikbaar'));return}
+      const req=indexedDB.open(DB,1);let failed=false;
+      const fail=error=>{failed=true;reject(error)};
+      req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};
+      req.onsuccess=()=>{
+        if(failed){req.result.close();return}
+        req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)
+      };
+      req.onerror=()=>fail(req.error);req.onblocked=()=>fail(new Error('Opslag geblokkeerd'))
+    });
+    dbPromise=opening;opening.catch(()=>{if(dbPromise===opening)dbPromise=null})
+  }
+  return dbPromise
+}
 function queue(job){const next=chain.catch(()=>{}).then(job);chain=next;return next}
 async function transaction(mode,work){
   const db=await open();
@@ -940,25 +961,66 @@ function documentSummary(doc){
   const pages=Array.isArray(doc.pages)?doc.pages:[],first=pages[0];
   return {id:doc.id,name:doc.name||'',pageCount:pages.length,thumb:first?.thumb||first?.image||null,updatedAt:doc.updatedAt||0}
 }
+// The index is a cache, not the source of truth. Discover record keys without
+// loading every original photo; repair only missing summaries. Also recover a
+// legacy draft even if an earlier release created an empty or incomplete index.
 function readDocuments(){
   return queue(()=>transaction('readwrite',(store,finish,fail)=>{
-    get(store,INDEX,index=>{
-      if(Array.isArray(index)){finish(index);return}
-      // Upgrade the single pre-0.1.17 draft once. All writes and the old
-      // record's removal commit together; a failed migration leaves it intact.
-      get(store,LEGACY,draft=>{
-        const pages=Array.isArray(draft?.pages)?draft.pages:[],name=typeof draft?.name==='string'?draft.name:'';
-        const index=[];
-        if(pages.length||name.trim()){
-          const doc={id:'legacy-current',name,pages,updatedAt:Date.now()};
-          store.put(doc,PREFIX+doc.id);index.push(documentSummary(doc))
+    get(store,INDEX,saved=>{
+      const request=store.getAllKeys();
+      request.onerror=()=>fail(request.error);
+      request.onsuccess=()=>{try{
+        const keys=request.result.filter(key=>typeof key==='string');
+        const records=keys.filter(key=>key.startsWith(PREFIX));
+        const ids=new Set(records.map(key=>key.slice(PREFIX.length)));
+        const index=new Map();let changed=!Array.isArray(saved);
+        for(const entry of Array.isArray(saved)?saved:[]){
+          if(!entry||!ids.has(entry.id)||index.has(entry.id)||!Number.isInteger(entry.pageCount)||typeof entry.name!=='string'){changed=true;continue}
+          index.set(entry.id,entry)
         }
-        store.put(index,INDEX);
-        if(draft)store.delete(LEGACY);
-        finish(index)
-      },fail)
+        const missing=records.filter(key=>!index.has(key.slice(PREFIX.length)));
+        let position=0;
+        function commit(){
+          const list=[...index.values()];
+          if(changed)store.put(list,INDEX);
+          finish(list)
+        }
+        function recoverLegacy(){
+          if(!keys.includes(LEGACY)){commit();return}
+          get(store,LEGACY,draft=>{
+            const pages=Array.isArray(draft?.pages)?draft.pages:[],name=typeof draft?.name==='string'?draft.name:'';
+            if(pages.length||name.trim()){
+              let id='legacy-current',suffix=1;
+              // Never overwrite an existing migrated document.
+              while(ids.has(id))id='legacy-recovered-'+suffix++;
+              const doc={id,name,pages,updatedAt:Date.now()};
+              store.put(doc,PREFIX+id);index.set(id,documentSummary(doc))
+            }
+            store.delete(LEGACY);changed=true;commit()
+          },fail)
+        }
+        function recoverNext(){
+          if(position===missing.length){recoverLegacy();return}
+          const key=missing[position++],id=key.slice(PREFIX.length);
+          get(store,key,doc=>{
+            if(doc&&Array.isArray(doc.pages)){
+              index.set(id,documentSummary({...doc,id}));changed=true
+            }
+            recoverNext()
+          },fail)
+        }
+        recoverNext()
+      }catch(error){fail(error)}}
     },fail)
   }))
+}
+// Persistent storage is browser-managed: granted means lower eviction risk,
+// not protection from explicit clearing of site data or device loss.
+async function protectStorage(){
+  try{
+    if(await navigator.storage?.persisted?.())return true;
+    return Boolean(await navigator.storage?.persist?.())
+  }catch{return false}
 }
 async function readDocument(id){
   await chain.catch(()=>{});
@@ -984,7 +1046,7 @@ function deleteStoredDocuments(ids){
   }))
 }
 
-return {documentSummary,readDocuments,readDocument,saveDocument,deleteStoredDocument,deleteStoredDocuments};
+return {documentSummary,readDocuments,protectStorage,readDocument,saveDocument,deleteStoredDocument,deleteStoredDocuments};
 })();
 
 const __pdf=(()=>{
@@ -1681,16 +1743,16 @@ const {CameraScanner,cameraErrorMessage}=__camera;
 const {CropEditor,PageSwipeViewer}=__crop_editor;
 const {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter}=__vision;
 const {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource}=__images;
-const {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary}=__storage;
+const {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage}=__storage;
 const {exportPdf,safeName,downloadBlob,QUALITY}=__pdf;
 const {zipFiles}=__zip;
 const {PageReorder}=__page_order;
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],exportDocuments:[],installEvent:null};
-let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
+let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.19';
+const APP_VERSION='0.1.20';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -1718,13 +1780,48 @@ async function task(label,fn){if(working)return;busy(label);try{await fn()}catch
 function show(name){
   if(name!=='home')pageReorder.cancel();
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
-  state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
+  state.screen=name;
+  if(name==='crop'||name==='filter')document.body.classList.add('editor-active');else document.body.classList.remove('editor-active');
+  if(name!=='documents')armBackHistory();
+  for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
   window.scrollTo(0,0);if(main)renderDocuments();if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function storageFailed(error){
   console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
+}
+function storageRestored(){
+  storageAvailable=true;$('storageWarning').hidden=true;$('documentsStorageWarning').hidden=true
+}
+async function recoverStorage(){
+  // An unavailable or delayed database is never treated as an empty database.
+  const recovered=await readDocuments();
+  storedDocuments.clear();for(const d of recovered)storedDocuments.add(d.id);
+  state.documents=recovered;
+  for(const snapshot of pendingDocuments.values())updateDocumentSummary(snapshot);
+  for(const [id,snapshot] of [...pendingDocuments]){
+    await saveDocument(snapshot);storedDocuments.add(id);
+    if(pendingDocuments.get(id)===snapshot)pendingDocuments.delete(id)
+  }
+  storageRestored()
+}
+function retryStorage(){
+  return task('Lokale opslag controleren…',async()=>{
+    try{await recoverStorage();message('Lokale opslag is beschikbaar')}
+    catch(error){storageFailed(error);message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
+    if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome()
+  })
+}
+$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=retryStorage;
+let triedStorageProtection=false;
+async function requestStorageProtection(){
+  if(triedStorageProtection||!navigator.storage)return;
+  triedStorageProtection=true;
+  const protectedStorage=await protectStorage();
+  const status=$('localStorageStatus');
+  status.textContent=protectedStorage?'Lokale opslag is beschermd tegen automatische opruiming.':'Lokale opslag blijft afhankelijk van je browser. Wis geen websitegegevens.';
+  status.hidden=false
 }
 function updateDocumentSummary(doc){
   const summary=documentSummary(doc);
@@ -1782,6 +1879,7 @@ function syncSelection(kind){
 }
 function selectMode(kind,enabled){
   if(working)return;
+  if(enabled)armBackHistory();
   if(kind==='document'){documentSelectionMode=enabled;selectedDocuments.clear();renderDocuments()}
   else{pageSelectionMode=enabled;selectedPages.clear();renderHome()}
 }
@@ -1812,7 +1910,8 @@ $('selectAllPages').onclick=()=>selectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0;
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable;
+  $('documentsLoading').hidden=!storageLoading;
   $('documentsStorageWarning').hidden=storageAvailable;
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
     const card=document.createElement('article');card.className='document-card';
@@ -1846,10 +1945,12 @@ function openDocument(doc){
   invalidatePdf();state.exportPages=[];state.exportDocuments=[];show('home')
 }
 function openSavedDocument(id){
+  requestStorageProtection();
   return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
 }
 function newDocument(){
   if(working)return;
+  requestStorageProtection();
   openDocument({id:crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2),name:'',pages:[]})
 }
 function returnToDocuments(){
@@ -1860,7 +1961,7 @@ function returnToDocuments(){
 function renameSavedDocument(id){
   if(working)return;
   const doc=state.documents.find(d=>d.id===id);if(!doc)return;
-  renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
+  armBackHistory();renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
 }
 function closeRenameDocument(){$('renameDocumentDialog').close();renameDocumentId=null}
 $('closeRenameDocument').onclick=$('cancelRenameDocument').onclick=closeRenameDocument;
@@ -1947,7 +2048,7 @@ function movePageTo(from,to){
   const [page]=state.pages.splice(from,1);state.pages.splice(to,0,page);
   invalidatePdf();const saved=persist();renderHome();return saved
 }
-function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
+function confirm(title,text,yes='Verwijderen'){armBackHistory();return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
 async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){previewCache.delete(state.pages[i]);state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
@@ -2185,14 +2286,57 @@ function cancelCrop(){
   clearEditor();show('home');
 }
 $('cancelCrop').onclick=cancelCrop;$('cancelFilter').onclick=cancelFilter;
-$('backButton').onclick=()=>{
+// One same-document history entry represents the app's active navigation
+// context. Do not keep a stale stack of transient camera/crop or swipe states.
+// Re-arm when a system Back pops the entry and route through the same handlers
+// as the visible arrow, including unsaved edits and open dialogs.
+const BACK_MARKER='sumpelScannerBack';
+function armBackHistory(){
+  try{
+    if(window.history?.pushState&&!window.history.state?.[BACK_MARKER])
+      window.history.pushState({...(window.history.state||{}),[BACK_MARKER]:true},'')
+  }catch(error){console.warn('Terugnavigatie niet beschikbaar',error)}
+}
+function hasBackTarget(){
+  return state.screen!=='documents'||documentSelectionMode||working||
+    ['confirmDialog','renameDocumentDialog','installDialog','settingsDialog'].some(id=>$(id).open)
+}
+function navigateBack(){
+  if($('confirmDialog').open){closeConfirm(false);return}
+  if($('renameDocumentDialog').open){closeRenameDocument();return}
+  if($('installDialog').open){$('installDialog').close();return}
+  if($('settingsDialog').open){$('settingsDialog').close();return}
   if(working)return;
-  if(state.screen==='crop')cancelCrop();
-  else if(state.screen==='filter')abandon();
-  else if(state.screen==='home'&&pageSelectionMode)selectMode('page',false);
-  else if(state.screen==='home'||(state.screen==='export'&&state.exportReturn==='documents'))returnToDocuments();
-  else if(state.screen!=='documents'){state.exportPages=[];state.exportDocuments=[];invalidatePdf();show('home')}
-};
+  if(state.screen==='crop')return cancelCrop();
+  if(state.screen==='filter'){
+    const e=state.editor;
+    if(e?.index===null&&e.source){
+      // A new scan has a real previous crop screen; keep the original and the
+      // confirmed corners available rather than discarding it.
+      e.cropReturn=e.origin;show('crop');setCrop(e.source,e.points,true);return
+    }
+    return abandon()
+  }
+  if(state.screen==='home'&&pageSelectionMode)return selectMode('page',false);
+  if(state.screen==='home'||(state.screen==='export'&&state.exportReturn==='documents'))return returnToDocuments();
+  if(state.screen==='documents'){
+    if(documentSelectionMode)selectMode('document',false);
+    return
+  }
+  state.exportPages=[];state.exportDocuments=[];invalidatePdf();clearEditor();show('home')
+}
+$('backButton').onclick=navigateBack;
+window.addEventListener('popstate',()=>{
+  if(window.history?.state?.[BACK_MARKER])return;
+  // At the installed app's root keep the user on Documents. In an ordinary
+  // browser, once at root, further Back may leave the site normally.
+  if(hasBackTarget()||installedMode()){
+    armBackHistory();return navigateBack()
+  }
+});
+// Register from the actual user gesture (before asynchronous document loading)
+// so mobile browsers treat the history entry as user-initiated.
+document.addEventListener('click',()=>{armBackHistory();requestStorageProtection()},true);
 $('documentName').addEventListener('input',()=>{state.name=$('documentName').value;invalidatePdf();persist()});
 function startExport(pages,index=null,{name=state.name,returnTo='home',documents=[]}={}){
   if(!pages.length)return;
@@ -2258,7 +2402,7 @@ $('sharePdf').onclick=async()=>{
     else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
@@ -2267,7 +2411,7 @@ let installConfirmed=false;
 function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
 function syncInstall(){const installed=installedMode();$('installHome').hidden=installed;$('installButton').hidden=installed}
 function installHelp(){
-  if($('settingsDialog').open)$('settingsDialog').close();
+  armBackHistory();  if($('settingsDialog').open)$('settingsDialog').close();
   if(!$('installDialog').open)$('installDialog').showModal();
 }
 async function requestInstall(){
@@ -2293,9 +2437,9 @@ async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;
   try{
-    state.documents=await Promise.race([readDocuments(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),5000))]);
-    for(const doc of state.documents)storedDocuments.add(doc.id)
+    await recoverStorage()
   }catch(error){storageFailed(error)}
+  storageLoading=false;
   show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))

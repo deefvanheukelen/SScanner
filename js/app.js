@@ -2,16 +2,16 @@ import {CameraScanner,cameraErrorMessage} from './camera.js';
 import {CropEditor,PageSwipeViewer} from './crop-editor.js';
 import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter} from './vision.js';
 import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
-import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary} from './storage.js';
+import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 import {zipFiles} from './zip.js';
 import {PageReorder} from './page-order.js';
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],exportDocuments:[],installEvent:null};
-let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,cameraRequest=0,detectRequest=0;
+let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.19';
+const APP_VERSION='0.1.20';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -39,13 +39,48 @@ async function task(label,fn){if(working)return;busy(label);try{await fn()}catch
 function show(name){
   if(name!=='home')pageReorder.cancel();
   if(state.screen==='camera'&&name!=='camera'){cameraRequest++;camera.stop()}
-  state.screen=name;for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
+  state.screen=name;
+  if(name==='crop'||name==='filter')document.body.classList.add('editor-active');else document.body.classList.remove('editor-active');
+  if(name!=='documents')armBackHistory();
+  for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
   window.scrollTo(0,0);if(main)renderDocuments();if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function storageFailed(error){
   console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
+}
+function storageRestored(){
+  storageAvailable=true;$('storageWarning').hidden=true;$('documentsStorageWarning').hidden=true
+}
+async function recoverStorage(){
+  // An unavailable or delayed database is never treated as an empty database.
+  const recovered=await readDocuments();
+  storedDocuments.clear();for(const d of recovered)storedDocuments.add(d.id);
+  state.documents=recovered;
+  for(const snapshot of pendingDocuments.values())updateDocumentSummary(snapshot);
+  for(const [id,snapshot] of [...pendingDocuments]){
+    await saveDocument(snapshot);storedDocuments.add(id);
+    if(pendingDocuments.get(id)===snapshot)pendingDocuments.delete(id)
+  }
+  storageRestored()
+}
+function retryStorage(){
+  return task('Lokale opslag controleren…',async()=>{
+    try{await recoverStorage();message('Lokale opslag is beschikbaar')}
+    catch(error){storageFailed(error);message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
+    if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome()
+  })
+}
+$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=retryStorage;
+let triedStorageProtection=false;
+async function requestStorageProtection(){
+  if(triedStorageProtection||!navigator.storage)return;
+  triedStorageProtection=true;
+  const protectedStorage=await protectStorage();
+  const status=$('localStorageStatus');
+  status.textContent=protectedStorage?'Lokale opslag is beschermd tegen automatische opruiming.':'Lokale opslag blijft afhankelijk van je browser. Wis geen websitegegevens.';
+  status.hidden=false
 }
 function updateDocumentSummary(doc){
   const summary=documentSummary(doc);
@@ -103,6 +138,7 @@ function syncSelection(kind){
 }
 function selectMode(kind,enabled){
   if(working)return;
+  if(enabled)armBackHistory();
   if(kind==='document'){documentSelectionMode=enabled;selectedDocuments.clear();renderDocuments()}
   else{pageSelectionMode=enabled;selectedPages.clear();renderHome()}
 }
@@ -133,7 +169,8 @@ $('selectAllPages').onclick=()=>selectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0;
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable;
+  $('documentsLoading').hidden=!storageLoading;
   $('documentsStorageWarning').hidden=storageAvailable;
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
     const card=document.createElement('article');card.className='document-card';
@@ -167,10 +204,12 @@ function openDocument(doc){
   invalidatePdf();state.exportPages=[];state.exportDocuments=[];show('home')
 }
 function openSavedDocument(id){
+  requestStorageProtection();
   return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
 }
 function newDocument(){
   if(working)return;
+  requestStorageProtection();
   openDocument({id:crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2),name:'',pages:[]})
 }
 function returnToDocuments(){
@@ -181,7 +220,7 @@ function returnToDocuments(){
 function renameSavedDocument(id){
   if(working)return;
   const doc=state.documents.find(d=>d.id===id);if(!doc)return;
-  renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
+  armBackHistory();renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
 }
 function closeRenameDocument(){$('renameDocumentDialog').close();renameDocumentId=null}
 $('closeRenameDocument').onclick=$('cancelRenameDocument').onclick=closeRenameDocument;
@@ -268,7 +307,7 @@ function movePageTo(from,to){
   const [page]=state.pages.splice(from,1);state.pages.splice(to,0,page);
   invalidatePdf();const saved=persist();renderHome();return saved
 }
-function confirm(title,text,yes='Verwijderen'){return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
+function confirm(title,text,yes='Verwijderen'){armBackHistory();return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
 async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){previewCache.delete(state.pages[i]);state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
@@ -506,14 +545,57 @@ function cancelCrop(){
   clearEditor();show('home');
 }
 $('cancelCrop').onclick=cancelCrop;$('cancelFilter').onclick=cancelFilter;
-$('backButton').onclick=()=>{
+// One same-document history entry represents the app's active navigation
+// context. Do not keep a stale stack of transient camera/crop or swipe states.
+// Re-arm when a system Back pops the entry and route through the same handlers
+// as the visible arrow, including unsaved edits and open dialogs.
+const BACK_MARKER='sumpelScannerBack';
+function armBackHistory(){
+  try{
+    if(window.history?.pushState&&!window.history.state?.[BACK_MARKER])
+      window.history.pushState({...(window.history.state||{}),[BACK_MARKER]:true},'')
+  }catch(error){console.warn('Terugnavigatie niet beschikbaar',error)}
+}
+function hasBackTarget(){
+  return state.screen!=='documents'||documentSelectionMode||working||
+    ['confirmDialog','renameDocumentDialog','installDialog','settingsDialog'].some(id=>$(id).open)
+}
+function navigateBack(){
+  if($('confirmDialog').open){closeConfirm(false);return}
+  if($('renameDocumentDialog').open){closeRenameDocument();return}
+  if($('installDialog').open){$('installDialog').close();return}
+  if($('settingsDialog').open){$('settingsDialog').close();return}
   if(working)return;
-  if(state.screen==='crop')cancelCrop();
-  else if(state.screen==='filter')abandon();
-  else if(state.screen==='home'&&pageSelectionMode)selectMode('page',false);
-  else if(state.screen==='home'||(state.screen==='export'&&state.exportReturn==='documents'))returnToDocuments();
-  else if(state.screen!=='documents'){state.exportPages=[];state.exportDocuments=[];invalidatePdf();show('home')}
-};
+  if(state.screen==='crop')return cancelCrop();
+  if(state.screen==='filter'){
+    const e=state.editor;
+    if(e?.index===null&&e.source){
+      // A new scan has a real previous crop screen; keep the original and the
+      // confirmed corners available rather than discarding it.
+      e.cropReturn=e.origin;show('crop');setCrop(e.source,e.points,true);return
+    }
+    return abandon()
+  }
+  if(state.screen==='home'&&pageSelectionMode)return selectMode('page',false);
+  if(state.screen==='home'||(state.screen==='export'&&state.exportReturn==='documents'))return returnToDocuments();
+  if(state.screen==='documents'){
+    if(documentSelectionMode)selectMode('document',false);
+    return
+  }
+  state.exportPages=[];state.exportDocuments=[];invalidatePdf();clearEditor();show('home')
+}
+$('backButton').onclick=navigateBack;
+window.addEventListener('popstate',()=>{
+  if(window.history?.state?.[BACK_MARKER])return;
+  // At the installed app's root keep the user on Documents. In an ordinary
+  // browser, once at root, further Back may leave the site normally.
+  if(hasBackTarget()||installedMode()){
+    armBackHistory();return navigateBack()
+  }
+});
+// Register from the actual user gesture (before asynchronous document loading)
+// so mobile browsers treat the history entry as user-initiated.
+document.addEventListener('click',()=>{armBackHistory();requestStorageProtection()},true);
 $('documentName').addEventListener('input',()=>{state.name=$('documentName').value;invalidatePdf();persist()});
 function startExport(pages,index=null,{name=state.name,returnTo='home',documents=[]}={}){
   if(!pages.length)return;
@@ -579,7 +661,7 @@ $('sharePdf').onclick=async()=>{
     else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
@@ -588,7 +670,7 @@ let installConfirmed=false;
 function installedMode(){return installConfirmed||displayModes.some(m=>m.matches)||navigator.standalone===true}
 function syncInstall(){const installed=installedMode();$('installHome').hidden=installed;$('installButton').hidden=installed}
 function installHelp(){
-  if($('settingsDialog').open)$('settingsDialog').close();
+  armBackHistory();  if($('settingsDialog').open)$('settingsDialog').close();
   if(!$('installDialog').open)$('installDialog').showModal();
 }
 async function requestInstall(){
@@ -614,9 +696,9 @@ async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;
   try{
-    state.documents=await Promise.race([readDocuments(),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Lokale opslag reageert niet")),5000))]);
-    for(const doc of state.documents)storedDocuments.add(doc.id)
+    await recoverStorage()
   }catch(error){storageFailed(error)}
+  storageLoading=false;
   show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
   syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
