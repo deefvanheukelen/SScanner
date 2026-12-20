@@ -82,7 +82,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.27');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.28');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -116,7 +116,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.27');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.28');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -497,6 +497,50 @@ test('One tap shares a prepared PDF synchronously; setting changes cancel stale 
   n.get('backButton').onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pdfResult').hidden,true);
 });
+test('Export types load local OCR only on demand and share a searchable PDF on the first tap',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Teksttest',count:1}]));
+  b.context.AbortController=AbortController;b.context.document.baseURI='https://example.test/SScanner/';
+  let created=0,recognitions=0,terminated=0,gesture=false,shared;
+  b.context.Tesseract={createWorker:async(lang,oem,opts)=>{
+    created++;assert.equal(lang,'eng');assert.equal(oem,1);
+    assert.equal(opts.workerPath,'https://example.test/SScanner/ocr/worker.min.js');
+    assert.equal(opts.langPath,'https://example.test/SScanner/ocr');
+    return {recognize:async()=>{recognitions++;return {data:{tsv:'5\t1\t1\t1\t1\t1\t12\t10\t55\t14\t99\tControle'}}},terminate:async()=>{terminated++}}
+  }};
+  b.context.navigator.canShare=()=>true;b.context.navigator.share=data=>{assert.equal(gesture,true);shared=data;return Promise.resolve()};
+  await boot(b);
+  const n=b.nodes;n.get('exportButton').onclick();
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(created,0);assert.equal(n.get('pdfType').value,'standard');
+  n.get('pdfType').value='searchable';n.get('pdfType').onchange();
+  assert.equal(n.get('sharePdf').disabled,true);
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('sharePdf').disabled,false);assert.equal(created,1);assert.equal(recognitions,1);assert.equal(terminated,1);
+  assert.match(n.get('pdfOcrNote').textContent,/1 woorden herkend/);
+  gesture=true;const sharing=n.get('sharePdf').onclick();gesture=false;await sharing;
+  const bytes=Buffer.from(await shared.files[0].arrayBuffer()).toString('latin1');
+  assert.match(bytes,/3 Tr.*436F6E74726F6C65/);
+  n.get('pdfType').value='rebuilt';n.get('pdfType').onchange();
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.match(n.get('pdfOcrNote').textContent,/Geen pagina met voldoende/);assert.equal(n.get('sharePdf').disabled,false);
+  n.get('backButton').onclick();assert.equal(n.get('homeScreen').hidden,false)
+});
+test('Switching back to standard cancels ongoing OCR and never exposes a stale searchable file',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Teksttest',count:1}]));
+  b.context.AbortController=AbortController;b.context.document.baseURI='https://example.test/SScanner/';
+  let started=false,closed=false,shared;
+  b.context.Tesseract={createWorker:async()=>({recognize:()=>{started=true;return new Promise(()=>{})},terminate:async()=>{closed=true}})};
+  b.context.navigator.canShare=()=>true;b.context.navigator.share=async data=>{shared=data};
+  await boot(b);
+  const n=b.nodes;n.get('exportButton').onclick();n.get('pdfType').value='searchable';n.get('pdfType').onchange();
+  for(let i=0;i<100&&!started;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(started,true);assert.equal(n.get('sharePdf').disabled,true);
+  n.get('pdfType').value='standard';n.get('pdfType').onchange();
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(closed,true);assert.equal(n.get('sharePdf').disabled,false);assert.equal(n.get('pdfOcrNote').hidden,true);
+  await n.get('sharePdf').onclick();const content=Buffer.from(await shared.files[0].arrayBuffer()).toString('latin1');
+  assert.ok(!content.includes('/BaseFont /Helvetica'));
+});
 test('Selected documents export as a ZIP with unique PDF filenames or one combined PDF; share sends both files',async()=>{
   const b=browser(null,null,libraryOf([{name:'Zelfde',count:1},{name:'Zelfde',count:2},{name:'Niet geselecteerd',count:1}]));
   const generated=[];b.context.URL=class extends URL{static createObjectURL(blob){if(blob.type==='application/pdf'||blob.type==='application/zip')generated.push(blob);return URL.createObjectURL(blob)}};
@@ -764,7 +808,7 @@ test('A new service worker update waits until editing has ended and reloads with
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });
 
-test('A v0.1.24 two-page document is visible immediately in the v0.1.27 overview and opens with original page bytes',async()=>{
+test('A v0.1.24 two-page document is visible immediately in the v0.1.28 overview and opens with original page bytes',async()=>{
   const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
   const before=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);

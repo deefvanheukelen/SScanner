@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.27">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.27">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.27">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.28">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.28">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.28">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -178,7 +178,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.27" alt="" width="36" height="36"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.28" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -260,11 +260,12 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       <div class="content export-content"><h2>PDF exporteren</h2><div class="export-summary"><div class="empty-icon"><svg><use href="#i-pdf"/></svg></div><div><strong id="exportName"></strong><p id="exportPageCount"></p></div></div>
         <div id="exportGroupOptions" hidden><label for="exportGrouping">Documenten exporteren als</label><select id="exportGrouping"><option value="separate">Afzonderlijke PDF’s</option><option value="combined">Eén gezamenlijke PDF</option></select><p id="exportGroupHint" class="small-text">Download als ZIP of deel de PDF’s samen.</p></div>
         <label for="pdfName" id="pdfNameLabel">Bestandsnaam</label><div class="file-name"><input id="pdfName" maxlength="120" autocomplete="off"><span id="fileExtension">.pdf</span></div>
+        <label for="pdfType">PDF-type</label><select id="pdfType"><option value="standard" selected>Standaard</option><option value="searchable">Doorzoekbaar</option><option value="rebuilt">Heropgebouwd</option></select><p id="pdfTypeHint" class="small-text">De scan als PDF.</p>
         <h3>Beeldkwaliteit</h3>
         <div class="choice-list"><label><input type="radio" name="quality" value="high"><span><strong>Hoog</strong><small>Tot 300 dpi op A4 · rechtstreeks uit de bronfoto</small></span></label><label><input type="radio" name="quality" value="normal" checked><span><strong>Normaal</strong><small>Tot 150 dpi op A4 · goede balans</small></span></label><label><input type="radio" name="quality" value="small"><span><strong>Compact</strong><small>Tot 100 dpi op A4 · kleiner bestand</small></span></label></div>
         <label for="exportPaper">Paginaformaat PDF</label><select id="exportPaper"><option value="scan" selected>Origineel</option><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option></select>
         <p id="pdfPreparation" class="small-text" role="status" hidden></p><button id="retryPdf" class="button secondary" hidden>Opnieuw proberen</button>
-        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><span id="pdfResolution"></span><small id="pdfQualityNote" hidden></small><button id="downloadAgain" class="button secondary" hidden>Opnieuw downloaden</button></div>
+        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><span id="pdfResolution"></span><small id="pdfQualityNote" hidden></small><small id="pdfOcrNote" hidden></small><button id="downloadAgain" class="button secondary" hidden>Opnieuw downloaden</button></div>
       </div>
       <div class="bottom-bar two-actions"><button id="sharePdf" class="button secondary" disabled><svg><use href="#i-share"/></svg>Delen</button><button id="downloadPdf" class="button primary" disabled><svg><use href="#i-download"/></svg>Download</button></div>
     </section>
@@ -275,7 +276,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><div id="phoneFolderSettings" hidden><label>Documentmap</label><p id="phoneFolderStatus" class="small-text"></p><button id="choosePhoneFolder" type="button" class="button secondary full" hidden>Documentmap opnieuw kiezen</button></div><p class="small-text app-settings-version">Sumpel Scanner v0.1.27</p>
+    <hr><div id="phoneFolderSettings" hidden><label>Documentmap</label><p id="phoneFolderStatus" class="small-text"></p><button id="choosePhoneFolder" type="button" class="button secondary full" hidden>Documentmap opnieuw kiezen</button></div><p class="small-text app-settings-version">Sumpel Scanner v0.1.28</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -1672,37 +1673,319 @@ async function deleteStoredDocuments(ids){
 return {storageReport,documentSummary,protectStorage,phoneFolderStatus,connectPhoneFolder,readDocuments,readDocument,saveDocument,deleteStoredDocument,deleteStoredDocuments};
 })();
 
+const __ocr=(()=>{
+// Browser-local OCR. Assets are shipped with the app, not loaded from a CDN.
+// TSV is intentionally used to keep the result small and independent of the
+// internal block object format of the OCR engine.
+function parseOcrWords(tsv,width,height){
+  const words=[];
+  for(const row of String(tsv||'').split(/\r?\n/)){
+    const c=row.split('\t');if(c.length<12||c[0]!=='5')continue;
+    const [x,y,w,h,confidence]=c.slice(6,11).map(Number),text=c.slice(11).join(' ').trim().normalize('NFC');
+    if(!text||text.length>180||![x,y,w,h,confidence].every(Number.isFinite)||w<1||h<1||confidence<0||x<0||y<0||x+w>width+1||y+h>height+1)continue;
+    words.push({text,x,y,w:Math.min(w,width-x),h:Math.min(h,height-y),confidence,line:c.slice(1,5).join(':')});
+    if(words.length>=20000)break;
+  }
+  return words
+}
+let enginePromise=null;
+function loadEngine(){
+  if(globalThis.Tesseract?.createWorker)return Promise.resolve(globalThis.Tesseract);
+  if(!enginePromise)enginePromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=new URL('ocr/tesseract.min.js',document.baseURI).href;
+    const fail=()=>{clearTimeout(timer);script.remove();reject(new Error('Tekstherkenning kon niet worden geladen. Controleer of de OCR-bestanden op GitHub staan.'))};
+    const timer=setTimeout(fail,25000);
+    script.onload=()=>{clearTimeout(timer);globalThis.Tesseract?.createWorker?resolve(globalThis.Tesseract):fail()};
+    script.onerror=fail;document.head.append(script);
+  }).catch(error=>{enginePromise=null;throw error});
+  return enginePromise
+}
+function bounded(promise,ms,message){
+  let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(timer))
+}
+async function makeOcrSession(onStatus=()=>{},signal){
+  let worker,closed=false,rejectFailure;
+  const failure=new Promise((_,reject)=>{rejectFailure=reject});
+  failure.catch(()=>{});
+  const abort=()=>rejectFailure(new Error('Tekstherkenning is gestopt.'));
+  const detach=()=>signal?.removeEventListener('abort',abort);
+  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+  try{
+    const engine=await Promise.race([loadEngine(),failure]),base=new URL('ocr/',document.baseURI).href;
+    const initializing=engine.createWorker('eng',1,{
+      workerPath:base+'worker.min.js',workerBlobURL:false,corePath:base+'tesseract-core-lstm.js',langPath:base.slice(0,-1),
+      gzip:true,cacheMethod:'none',logger:m=>{if(!closed)onStatus(m.status==='recognizing text'?Math.round(m.progress*100):null)},
+      errorHandler:e=>rejectFailure(new Error(String(e?.message||e)))
+    },{load_system_dawg:'0',load_freq_dawg:'0',load_punc_dawg:'0',load_number_dawg:'0'});
+    initializing.then(w=>{if(closed)w.terminate().catch(()=>{})},()=>{});
+    worker=await bounded(Promise.race([initializing,failure]),60000,'Tekstherkenning kon niet opstarten.');
+  }catch(e){closed=true;detach();throw e}
+  return {
+    async recognize(canvas){
+      if(closed||signal?.aborted)throw new Error('Tekstherkenning is gestopt.');
+      const result=await bounded(Promise.race([worker.recognize(canvas,{tessedit_pageseg_mode:'3'}, {text:true,tsv:true}),failure]),120000,'Tekstherkenning duurde te lang.');
+      return parseOcrWords(result.data.tsv,canvas.width,canvas.height)
+    },
+    async close(){if(closed)return;closed=true;detach();try{await worker.terminate()}catch{}}
+  }
+}
+
+return {parseOcrWords,makeOcrSession};
+})();
+
+const __rebuild=(()=>{
+// Conservative mixed-content reconstruction. All processing is on a disposable
+// export copy; the saved source remains untouched.
+const lum=(d,i)=>(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+const chroma=(d,i)=>Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+function isTextHeavy(words){
+  const credible=words.filter(w=>w.confidence>=65&&/[\p{L}\p{N}]/u.test(w.text));
+  return credible.length>=8&&new Set(credible.map(w=>w.line)).size>=3&&credible.reduce((n,w)=>n+w.text.length,0)>=35
+}
+function selectableWords(words){
+  return words.filter(w=>w.confidence>=55&&/[\p{L}\p{N}]/u.test(w.text)).map(w=>({...w,visible:false}))
+}
+// Large-tile upper percentiles estimate illumination rather than local ink.
+// Only neutral, light pixels are whitened. Colored/dark material stays in the
+// residual image. This is intentionally not an aggressive binary threshold.
+function normalizeBackground(data,w,h){
+  const step=clamp(Math.round(Math.max(w,h)/50),24,75),nx=Math.ceil(w/step),ny=Math.ceil(h/step),bg=new Float32Array(nx*ny);
+  let count=0,paper=0;
+  for(let ty=0;ty<ny;ty++)for(let tx=0;tx<nx;tx++){
+    const bins=new Uint32Array(256);let n=0,samples=0;
+    for(let y=ty*step;y<Math.min(h,(ty+1)*step);y+=3)for(let x=tx*step;x<Math.min(w,(tx+1)*step);x+=3){
+      const i=(y*w+x)*4,v=lum(data,i);samples++;count++;
+      if(chroma(data,i)<=38&&v>=125){bins[v]++;n++;paper++}
+    }
+    let top=255,seen=0;
+    if(n>=samples*.45){for(let v=255;v>=125;v--){seen+=bins[v];if(seen>=n*.22){top=v;break}}}
+    bg[ty*nx+tx]=top
+  }
+  if(paper<count*.57)return false;
+  // A fold often stretches across the whole sheet. A robust row/column
+  // upper percentile captures narrow, neutral shadows that are too small
+  // for the local tile grid, while leaving most printed shaded boxes alone.
+  function axisBackground(vertical){
+    const len=vertical?w:h,across=vertical?h:w,values=new Float32Array(len),bins=new Uint32Array(256);
+    for(let q=0;q<len;q++){
+      bins.fill(0);let n=0,samples=0;
+      for(let p=0;p<across;p+=4){
+        const i=(vertical?p*w+q:q*w+p)*4,v=lum(data,i);samples++;
+        if(v>=125&&chroma(data,i)<=38){bins[v]++;n++}
+      }
+      let top=255,seen=0;
+      if(n>=samples*.65)for(let v=255;v>=125;v--){seen+=bins[v];if(seen>=n*.10){top=v;break}}
+      values[q]=top
+    }
+    return values
+  }
+  const rows=axisBackground(false),cols=axisBackground(true);
+  // Interpolation avoids artifacts along grid boundaries.
+  for(let y=0;y<h;y++){
+    const fy=clamp(y/step-.5,0,ny-1),y0=Math.floor(fy),y1=Math.min(ny-1,y0+1),dy=fy-y0;
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,v=lum(data,i),s=chroma(data,i);
+      if(v<125||s>36)continue;
+      const fx=clamp(x/step-.5,0,nx-1),x0=Math.floor(fx),x1=Math.min(nx-1,x0+1),dx=fx-x0;
+      const tile=(bg[y0*nx+x0]*(1-dx)+bg[y0*nx+x1]*dx)*(1-dy)+(bg[y1*nx+x0]*(1-dx)+bg[y1*nx+x1]*dx)*dy;
+      const level=Math.min(tile,rows[y],cols[x]);
+      // Preserve contrast of strokes (including light-gray print); only
+      // very near-paper pixels become white. Darker material is untouched.
+      const delta=level-v;
+      if(delta>43||level<135)continue;
+      const gain=Math.max(0,255-level)*clamp((43-delta)/43,0,1);
+      const add=delta<=5&&s<=24?255-Math.min(data[i],data[i+1],data[i+2]):gain;
+      for(let k=0;k<3;k++)data[i+k]=clamp(Math.round(data[i+k]+add),0,255);
+    }
+  }
+  return true
+}
+function box(w,pad,W,H){return {l:clamp(Math.floor(w.x-pad),0,W),t:clamp(Math.floor(w.y-pad),0,H),r:clamp(Math.ceil(w.x+w.w+pad),0,W),b:clamp(Math.ceil(w.y+w.h+pad),0,H)}}
+function overlap(a,b){return a.l<b.r&&a.r>b.l&&a.t<b.b&&a.b>b.t}
+function white(data,W,b){
+  for(let y=b.t;y<b.b;y++)for(let x=b.l;x<b.r;x++){const i=(y*W+x)*4;data[i]=data[i+1]=data[i+2]=255}
+}
+function wordCandidate(data,W,H,word,boxes,index){
+  // Leave numerals, IDs, punctuation, non-Latin symbols and short or doubtful
+  // words as pixels even when OCR believes it has read them. In technical
+  // scans a guessed measurement must never replace its original appearance.
+  if(word.confidence<(word.text.length>=5?92:96)||!/^\p{Script=Latin}{3,}$/u.test(word.text)||word.h<8||word.h>H*.09)return null;
+  const pad=clamp(Math.round(word.h*.10),2,5),b=box(word,pad,W,H);
+  if(b.l===0||b.t===0||b.r===W||b.b===H||boxes.some((other,i)=>i!==index&&overlap(b,other)))return null;
+  let dark=0,colored=0,light=0,edge=0,edgeDark=0,minX=W,maxX=0,minY=H,maxY=0;
+  const strokes=[];
+  const area=(b.r-b.l)*(b.b-b.t);
+  for(let y=b.t;y<b.b;y++)for(let x=b.l;x<b.r;x++){
+    const i=(y*W+x)*4,v=lum(data,i);
+    if(chroma(data,i)>24)colored++;
+    if(v>=235)light++;
+    if(v<175){dark++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
+    if(x===b.l||x===b.r-1||y===b.t||y===b.b-1){edge++;if(v<225)edgeDark++}
+  }
+  if(colored>area*.015||light<area*.48||dark<area*.035||dark>area*.55||edgeDark>edge*.025||maxX<=minX||maxY<=minY)return null;
+  const inkHeight=maxY-minY+1;
+  for(let y=minY;y<=maxY;y++){
+    let run=0;
+    for(let x=minX;x<=maxX+1;x++){
+      if(x<=maxX&&lum(data,(y*W+x)*4)<175)run++;
+      else if(run){if(run<=inkHeight*.35)strokes.push(run);run=0}
+    }
+  }
+  strokes.sort((a,b)=>a-b);
+  const stroke=strokes[Math.floor(strokes.length/2)]||0;
+  return {b,strokeRatio:stroke/inkHeight,x:minX,y:minY,w:maxX-minX+1,h:inkHeight}
+}
+// Only near-solid, long, thin black/grey rules are promoted to vector
+// rectangles. Short strokes, handwriting, colored lines, and areas close to
+// OCR boxes are intentionally retained in the residual scan.
+function vectorRules(data,W,H,boxes){
+  const rules=[],minThickness=Math.max(2,Math.round(Math.min(W,H)*.005));
+  for(const vertical of [false,true]){
+    const across=vertical?H:W,down=vertical?W:H,minLen=Math.max(55,Math.floor(across*(vertical?.12:.16)));
+    const groups=[];let active=[];
+    for(let q=0;q<down;q++){
+      const next=[];
+      let p=0;
+      const ink=(p,q)=>{const i=(vertical?p*W+q:q*W+p)*4;return lum(data,i)<116&&chroma(data,i)<22};
+      while(p<across){
+        if(!ink(p,q)){p++;continue}
+        const start=p++;while(p<across&&ink(p,q))p++;
+        if(p-start<minLen)continue;
+        const old=active.find(g=>Math.abs(g.start-start)<=1&&Math.abs(g.end-p)<=1);
+        if(old){old.last=q;old.start=Math.max(old.start,start);old.end=Math.min(old.end,p);next.push(old)}
+        else{const g={first:q,last:q,start,end:p};groups.push(g);next.push(g)}
+      }
+      active=next;
+      if(groups.length>2000)break
+    }
+    for(const g of groups){
+      const thick=g.last-g.first+1;
+      if(thick>minThickness||g.end-g.start<minLen)continue;
+      const b=vertical?{l:g.first,r:g.last+1,t:g.start,b:g.end}:{l:g.start,r:g.end,t:g.first,b:g.last+1};
+      if(boxes.some(o=>overlap(b,o)))continue;
+      const area=(b.r-b.l)*(b.b-b.t);let total=0,black=0;
+      for(let y=b.t;y<b.b;y++)for(let x=b.l;x<b.r;x++){const i=(y*W+x)*4;total+=lum(data,i);if(lum(data,i)<116&&chroma(data,i)<22)black++}
+      if(black<area*.98)continue;
+      rules.push({x:b.l,y:b.t,w:b.r-b.l,h:b.b-b.t,gray:total/area/255});white(data,W,b)
+    }
+  }
+  return rules
+}
+function reconstructPixels(pixels,words,canEncode=()=>true){
+  const {width:w,height:h,data}=pixels;
+  let text=selectableWords(words);
+  if(!isTextHeavy(words))return {text,rules:[],converted:0,reconstructed:false,empty:false};
+  // This guard is checked before modifying any pixels. A photo/non-paper
+  // page gets a searchable but otherwise visually unchanged export.
+  if(!normalizeBackground(data,w,h))return {text,rules:[],converted:0,reconstructed:false,empty:false};
+  const boxes=words.map(word=>box(word,1,w,h)),byWord=new Map(),claimed=[];
+  for(let i=0;i<words.length;i++){
+    const word=words[i];if(!canEncode(word.text))continue;
+    const candidate=wordCandidate(data,w,h,word,boxes,i);
+    if(!candidate||claimed.some(b=>overlap(b,candidate.b)))continue;
+    claimed.push(candidate.b);
+    white(data,w,candidate.b);byWord.set(word,candidate);
+  }
+  // Choose weight consistently for a line, not on the basis of a short
+  // word's shape. Large uppercase titles retain a heavier font.
+  const heights=words.filter(word=>word.confidence>=65).map(word=>word.h).sort((a,b)=>a-b);
+  const typicalHeight=heights[Math.floor(heights.length/2)]||1,weights=new Map();
+  for(const [word,c] of byWord){
+    const line=weights.get(word.line)||[];line.push(c.strokeRatio);weights.set(word.line,line)
+  }
+  const lineBold=new Map([...weights].map(([line,ratios])=>[line,ratios.length>=3&&ratios.filter(r=>r>.20).length/ratios.length>=.75]));
+  // Match by index; selectability keeps original OCR ordering. Replaced
+  // words are visible text while everything else remains invisible OCR.
+  text=words.filter(word=>word.confidence>=55&&/[\p{L}\p{N}]/u.test(word.text)).map(word=>{
+    const c=byWord.get(word);return c?{...word,x:c.x,y:c.y,w:c.w,h:c.h,visible:true,font:lineBold.get(word.line)||(word.text===word.text.toUpperCase()&&word.h>typicalHeight*1.35)?'Helvetica-Bold':'Helvetica'}:{...word,visible:false};
+  });
+  const rules=vectorRules(data,w,h,boxes);
+  let empty=true;
+  for(let i=0;i<data.length;i+=4)if(data[i]!==255||data[i+1]!==255||data[i+2]!==255){empty=false;break}
+  return {text,rules,converted:byWord.size,reconstructed:true,empty}
+}
+
+return {isTextHeavy,selectableWords,reconstructPixels};
+})();
+
+const __pdf_font=(()=>{
+// Standard PDF Helvetica AFM advance widths, indexed by WinAnsi byte.
+const PDF_FONT_WIDTHS={"Helvetica":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"Helvetica-Bold":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]};
+
+return {PDF_FONT_WIDTHS};
+})();
+
 const __pdf=(()=>{
 const {imageFromBlob,canvasBlob,crop,filter,rotate,drawScaled,SOURCE_SIDE,MASTER_SIDE}=__images;
 const {normalizePaper,paperDimensions,requiresRefilter,requiresRewarp}=__vision;
-// Minimal standards-compliant PDF 1.4 writer: JPEG XObjects, page tree and
-// exact byte offsets. No server, third-party CDN or PDF library required.
+const {makeOcrSession}=__ocr;
+const {selectableWords,reconstructPixels}=__rebuild;
+const {PDF_FONT_WIDTHS}=__pdf_font;
+// PDF 1.4: JPEG XObjects, optional positioned text and vector rules, exact
+// byte offsets. No server or third-party PDF service.
 const enc=new TextEncoder(),ascii=s=>enc.encode(s);
 const QUALITY={high:{size:3508,jpeg:.96},normal:{size:1750,jpeg:.84},small:{size:1150,jpeg:.67}};
+const WESTERN='€\u0000‚ƒ„…†‡ˆ‰Š‹Œ\u0000Ž\u0000\u0000‘’“”•–—˜™š›œ\u0000žŸ';
+function pdfTextBytes(text){
+  const bytes=[];
+  for(const char of text.normalize('NFC')){
+    const code=char.codePointAt(0);
+    if(code>=32&&code<=126||code>=160&&code<=255)bytes.push(code);
+    else{const i=WESTERN.indexOf(char);if(i<0||char==='\0')return null;bytes.push(128+i)}
+  }
+  return bytes.length?bytes:null
+}
+const hex=bytes=>bytes.map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+const fmt=n=>Number.isFinite(n)?Number(n.toFixed(5)).toString():'0';
+function pdfWord(word,originX,originY,iw,ih,ow,oh){
+  const codes=pdfTextBytes(word.text);
+  if(!codes)return '';
+  const font=word.font==='Helvetica-Bold'?'Helvetica-Bold':'Helvetica',
+    widths=PDF_FONT_WIDTHS[font],advance=codes.reduce((n,b)=>n+widths[b],0)/1000;
+  if(!advance)return '';
+  const sx=iw/ow,sy=ih/oh,h=word.h*sy,w=word.w*sx;
+  if(!(w>0&&h>0))return '';
+  const ascent=(/[A-ZÀ-Þbdfhkltȷ]/u.test(word.text)||/[^\x00-\x7F]/.test(word.text)) ? .718 : .523,
+    descent=/[gjpqyç]/u.test(word.text) ? .207 : 0,
+    size=h/(ascent+descent),baseline=originY+ih-(word.y+word.h)*sy+size*descent,
+    stretch=w/(advance*size)*100;
+  const x=originX+word.x*sx;
+  return 'BT /'+(font==='Helvetica-Bold'?'F2':'F1')+' '+fmt(size)+' Tf '+(word.visible?'0':'3')+' Tr '+fmt(stretch)+' Tz 1 0 0 1 '+fmt(x)+' '+fmt(baseline)+' Tm <'+hex(codes)+'> Tj ET\n'
+}
 function buildPdf(images,paper='a4'){
   if(!images.length)throw new Error('Geen pagina’s om te exporteren.');
   const chunks=[],offsets=[0];let length=0;
   const push=b=>{if(typeof b==='string')b=ascii(b);chunks.push(b);length+=b.length};
   const obj=(id,body)=>{offsets[id]=length;push(id+' 0 obj\n');if(Array.isArray(body))body.forEach(push);else push(body);push('\nendobj\n')};
   push('%PDF-1.4\n');push(new Uint8Array([37,226,227,207,211,10]));
+  const usesText=images.some(image=>image.text?.length),fontId=3+images.length*3;
   obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
   obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
-  images.forEach(({bytes,width,height,format},i)=>{
+  images.forEach(({bytes,width,height,format,text=[],rules=[],ocrWidth=width,ocrHeight=height},i)=>{
     const id=3+i*3,landscape=width>height;
     const selected=paper==='scan'?normalizePaper(format):normalizePaper(paper);
     const dimensions=paperDimensions(selected,landscape),mmToPt=72/25.4;
     let pw,ph;
     if(dimensions){pw=dimensions[0]*mmToPt;ph=dimensions[1]*mmToPt}
     else{const max=297*mmToPt,scale=max/Math.max(width,height);pw=width*scale;ph=height*scale}
-    // Uniform scaling also protects old or externally supplied rasters.
-    // PDF pages are always the exact selected physical paper size.
-    const scale=Math.min(pw/width,ph/height),iw=width*scale,ih=height*scale;
-    const fmt=n=>Math.max(0,n).toFixed(5);
-    const stream='q\n1 g\n0 0 '+fmt(pw)+' '+fmt(ph)+' re f\n'+fmt(iw)+' 0 0 '+fmt(ih)+' '+fmt((pw-iw)/2)+' '+fmt((ph-ih)/2)+' cm\n/Im0 Do\nQ\n';
-    obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+fmt(pw)+' '+fmt(ph)+'] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');
-    obj(id+1,['<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream']);
+    const scale=Math.min(pw/width,ph/height),iw=width*scale,ih=height*scale,ox=(pw-iw)/2,oy=(ph-ih)/2;
+    // Keep the original media box precision used by the earlier release.
+    const fixed=n=>Math.max(0,n).toFixed(5);
+    let stream='q\n1 g\n0 0 '+fixed(pw)+' '+fixed(ph)+' re f\n';
+    if(bytes)stream+=fixed(iw)+' 0 0 '+fixed(ih)+' '+fixed(ox)+' '+fixed(oy)+' cm\n/Im0 Do\n';
+    stream+='Q\n';
+    for(const rule of rules)stream+='q '+fmt(rule.gray)+' g '+fmt(ox+rule.x*iw/ocrWidth)+' '+fmt(oy+ih-(rule.y+rule.h)*ih/ocrHeight)+' '+fmt(rule.w*iw/ocrWidth)+' '+fmt(rule.h*ih/ocrHeight)+' re f Q\n';
+    if(text.length){stream+='q 0 g\n';for(const word of text)stream+=pdfWord(word,ox,oy,iw,ih,ocrWidth,ocrHeight);stream+='Q\n'}
+    const resources='<<'+(bytes?' /XObject << /Im0 '+(id+1)+' 0 R >>':'')+(text.length?' /Font << /F1 '+fontId+' 0 R /F2 '+(fontId+1)+' 0 R >>':'')+' >>';
+    obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+fixed(pw)+' '+fixed(ph)+'] /Resources '+resources+' /Contents '+(id+2)+' 0 R >>');
+    obj(id+1,bytes?['<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream']:'null');
     obj(id+2,'<< /Length '+ascii(stream).length+' >>\nstream\n'+stream+'endstream');
   });
+  if(usesText){
+    obj(fontId,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    obj(fontId+1,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
+  }
   const start=length,total=offsets.length;push('xref\n0 '+total+'\n0000000000 65535 f \n');
   for(let i=1;i<total;i++)push(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
   push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
@@ -1715,34 +1998,52 @@ function pdfResolution(width,height,format){
 function needsSourceRebuild(page,quality,format){
   return page.recipeVersion===1||quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
 }
-async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{},isCurrent=()=>true){
-  const options=QUALITY[quality]||QUALITY.normal,images=[];
-  for(let i=0;i<pages.length;i++){
-    if(!isCurrent())return null;
-    onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
-    let c;
-    // Legacy pages and changed formats are rewarped from the original photo.
-    // Never crop an already-filtered page or discard its faint details.
-    if(needsSourceRebuild(page,quality,format)){
-      // High quality must use the original photo, not the already-compressed
-      // 2600-pixel intermediate. Rectify directly at the target resolution.
-      const source=await imageFromBlob(page.source,SOURCE_SIDE);
+async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{},isCurrent=()=>true,extra={}){
+  const options=QUALITY[quality]||QUALITY.normal,images=[],type=extra.type||'standard',ocr=type!=='standard';
+  let session;
+  const onOcr=extra.onOcrProgress||(()=>{});
+  try{
+    if(ocr){onOcr(null);session=await (extra.createOcrSession||makeOcrSession)(onOcr,extra.signal)}
+    for(let i=0;i<pages.length;i++){
       if(!isCurrent())return null;
-      const base=await crop(source,page.points,format,quality==='high'||page.recipeVersion===1?options.size:MASTER_SIDE);
+      onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
+      let c;
+      const workSize=ocr?Math.max(options.size,2400):options.size;
+      if(needsSourceRebuild(page,quality,format)){
+        const source=await imageFromBlob(page.source,SOURCE_SIDE);
+        if(!isCurrent())return null;
+        const base=await crop(source,page.points,format,ocr||quality==='high'||page.recipeVersion===1?workSize:MASTER_SIDE);
+        if(!isCurrent())return null;
+        c=rotate(await filter(base,page.filter),page.turns||0);
+      }else c=await imageFromBlob(page.image,workSize);
       if(!isCurrent())return null;
-      c=rotate(await filter(base,page.filter),page.turns||0);
+      let text=[],rules=[],converted=0,rebuilt=false,empty=false,ocrWidth=c.width,ocrHeight=c.height;
+      if(session){
+        onOcr(null);
+        const words=await session.recognize(c);
+        if(!isCurrent())return null;
+        text=selectableWords(words).filter(w=>pdfTextBytes(w.text));
+        if(type==='rebuilt'){
+          const ctx=c.getContext('2d',{willReadFrequently:true}),pixels=ctx.getImageData(0,0,c.width,c.height);
+          const result=reconstructPixels(pixels,words,t=>!!pdfTextBytes(t));
+          ({rules,converted,empty,reconstructed:rebuilt}=result);
+          text=result.text.filter(w=>pdfTextBytes(w.text));
+          if(rebuilt)ctx.putImageData(pixels,0,0);
+        }
+      }
       if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
-    }else c=await imageFromBlob(page.image,options.size);
-    if(!isCurrent())return null;
-    const b=await canvasBlob(c,options.jpeg);images.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,format});
-    onPage(pdfResolution(c.width,c.height,format));
-  }
-  return isCurrent()?buildPdf(images,'scan'):null
+      if(!isCurrent())return null;
+      const bytes=empty?null:new Uint8Array(await (await canvasBlob(c,options.jpeg)).arrayBuffer());
+      images.push({bytes,width:c.width,height:c.height,format,text,rules,ocrWidth,ocrHeight});
+      onPage({...pdfResolution(c.width,c.height,format),words:text.length,converted,vectorRules:rules.length,rebuilt});
+    }
+    return isCurrent()?buildPdf(images,'scan'):null
+  }finally{if(session)await session.close()}
 }
 function safeName(name){return (name.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()||'Scan')+'.pdf'}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 
-return {QUALITY,buildPdf,pdfResolution,needsSourceRebuild,exportPdf,safeName,downloadBlob};
+return {QUALITY,pdfTextBytes,buildPdf,pdfResolution,needsSourceRebuild,exportPdf,safeName,downloadBlob};
 })();
 
 const __camera=(()=>{
@@ -2379,7 +2680,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.27';
+const APP_VERSION='0.1.28';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -2733,9 +3034,9 @@ function renderHome(){
     $('pageList').append(card)
   });syncSelection('page')
 }
-let pdfRevision=0,pdfJob=null;
+let pdfRevision=0,pdfJob=null,pdfAbort=null;
 function invalidatePdf(){
-  pdfRevision++;state.pdf=null;$('pdfResult').hidden=true;$('downloadAgain').hidden=true;
+  pdfRevision++;pdfAbort?.abort();state.pdf=null;$('pdfResult').hidden=true;$('downloadAgain').hidden=true;
   if(state.screen==='export'&&state.exportPages.length)queuePdfPreparation();
 }
 function movePage(i,d){return movePageTo(i,i+d)}
@@ -3042,12 +3343,19 @@ function startExport(pages,index=null,{name=state.name,returnTo='home',documents
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=documents.length?documentCount(documents.length):label;$('exportPageCount').textContent=plural(pages.length);
   $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';
+  $('pdfType').value='standard';syncPdfType(false);
   $('exportGroupOptions').hidden=!documents.length;$('exportGrouping').value=documents.length?'separate':'combined';syncExportGrouping();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
 $('exportButton').onclick=()=>{if(!working)startExport(state.pages)};
 for(const el of document.querySelectorAll('input[name=quality]'))el.addEventListener('change',invalidatePdf);
 $('exportPaper').onchange=invalidatePdf;
+function syncPdfType(refresh=true){
+  const type=$('pdfType').value;
+  $('pdfTypeHint').textContent=type==='searchable'?'Tekst wordt lokaal herkend en selecteerbaar; de scan blijft zichtbaar.':type==='rebuilt'?'Schoner papier, digitale tekst en lijnen waar herkenning betrouwbaar is. Controleer het resultaat; de originele scan blijft bewaard.':'De scan als PDF.';
+  if(refresh)invalidatePdf()
+}
+$('pdfType').onchange=()=>syncPdfType();
 $('pdfName').addEventListener('input',()=>{
   if(state.pdf){state.pdf.name=exportFilename(!!state.pdf.files);showPdfResult(state.pdf)}
 });
@@ -3061,7 +3369,7 @@ function syncExportGrouping(){
   invalidatePdf()
 }
 $('exportGrouping').onchange=syncExportGrouping;
-function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,name:safeName($('pdfName').value)}}
+function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,type:$('pdfType').value||'standard',name:safeName($('pdfName').value)}}
 function exportFilename(separate){
   const name=safeName($('pdfName').value);
   return separate?name.replace(/\.pdf$/i,'').replace(/\.zip$/i,'')+'.zip':name;
@@ -3071,7 +3379,7 @@ function showPdfResult(pdf){
   $('pdfResultText').textContent=pdf.name+' · '+(pdf.blob.size<1024*1024?Math.max(1,Math.round(pdf.blob.size/1024))+' kB':(pdf.blob.size/1024/1024).toFixed(1)+' MB');
 }
 function pdfPreparing(text){
-  $('pdfPreparation').hidden=false;$('pdfPreparation').textContent=text;
+  $('pdfPreparation').hidden=false;$('pdfPreparation').textContent=text;$('pdfOcrNote').hidden=true;
   $('sharePdf').disabled=true;$('downloadPdf').disabled=true;$('retryPdf').hidden=true;
 }
 function queuePdfPreparation(){
@@ -3084,11 +3392,17 @@ function queuePdfPreparation(){
       const revision=pdfRevision,options=pdfOptions(),pages=state.exportPages.slice(),
         documents=state.exportDocuments.slice(),separate=separateExport();
       const current=()=>revision===pdfRevision&&state.screen==='export'&&state.exportPages.length>0;
-      const resolutions=[];let blob,files=null,done=0;
+      const controller=typeof AbortController==='function'?new AbortController():null;pdfAbort=controller;
+      const resolutions=[];let blob,files=null,done=0,activePage=0;
       try{
         const makePdf=items=>exportPdf(items,options.quality,options.paper,i=>{
-          if(current())$('pdfPreparation').textContent='PDF voorbereiden · '+(done+i)+' van '+pages.length;
-        },info=>resolutions.push(info),current);
+          activePage=done+i;
+          if(current())$('pdfPreparation').textContent='PDF voorbereiden · '+activePage+' van '+pages.length;
+        },info=>resolutions.push(info),current,{
+          type:options.type,signal:controller?.signal,onOcrProgress:percent=>{
+            if(current())$('pdfPreparation').textContent=activePage?'Tekst herkennen · '+activePage+' van '+pages.length+(percent===null?'':' · '+percent+'%'):'Tekstherkenning laden…'
+          }
+        });
         if(separate){
           files=[];const used=new Set();
           for(const doc of documents){
@@ -3113,15 +3427,24 @@ function queuePdfPreparation(){
         if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
           ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
           :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
+        if(options.type!=='standard'){
+          const words=resolutions.reduce((n,p)=>n+(p.words||0),0),converted=resolutions.reduce((n,p)=>n+(p.converted||0),0),rules=resolutions.reduce((n,p)=>n+(p.vectorRules||0),0);
+          const rebuiltPages=resolutions.filter(p=>p.rebuilt).length;
+          $('pdfOcrNote').hidden=false;
+          $('pdfOcrNote').textContent=options.type==='searchable'
+            ?(words?words+' woorden herkend. Controleer belangrijke tekst.':'Geen betrouwbare tekst gevonden; originele scan behouden.')
+            :!rebuiltPages?'Geen pagina met voldoende herkenbare tekst en lichte achtergrond. De scan blijft behouden.'
+              :converted+' woorden digitaal · '+rules+' lijnen digitaal · '+(resolutions.length-rebuiltPages)+' pagina’s als scan behouden. Controleer het resultaat; cijfers en onzekere details blijven beeld.';
+        }
         state.pdf={blob,name:exportFilename(separate),files};showPdfResult(state.pdf);
         $('pdfPreparation').hidden=true;$('sharePdf').disabled=false;$('downloadPdf').disabled=false;
       }catch(error){
         if(!current())continue;
-        console.error(error);pdfPreparing('PDF kon niet worden voorbereid.');$('retryPdf').hidden=false;
+        console.error(error);pdfPreparing(options.type==='standard'?'PDF kon niet worden voorbereid.':'Tekstherkenning mislukt. Probeer opnieuw of kies Standaard.');$('retryPdf').hidden=false;
         break;
       }
     }
-  }).finally(()=>{pdfJob=null});
+  }).finally(()=>{pdfJob=null;pdfAbort=null});
   return pdfJob
 }
 $('retryPdf').onclick=()=>invalidatePdf();

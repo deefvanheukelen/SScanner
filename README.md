@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.27
+# Sumpel Scanner — versie 0.1.28
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -558,3 +558,25 @@ npm-pakketten geïnstalleerd te worden.
 - PDF/ZIP wordt automatisch voorbereid op het exportscherm. Delen en Download worden actief zodra het bestand klaar is.
 - Bij wijziging van kwaliteit, formaat of groepering wordt alleen het actuele resultaat gebruikt; een nieuwe bestandsnaam vraagt geen nieuwe beeldbewerking.
 - De deelknop opent meteen het systeemeigen deelvenster. Opslag van documenten blijft ongewijzigd.
+
+
+## Wijzigingen 0.1.28 — lokale OCR en experimentele digitale heropbouw
+
+- PDF-type Standaard behoudt de bestaande scanexport. Doorzoekbaar voegt
+  een onzichtbare, gepositioneerde tekstlaag toe. Heropgebouwd normaliseert
+  lichte papierachtergronden, vervangt geschikte woorden met echte Helvetica-
+  tekst en zet lange, dunne, donkere lijnen om in vectorvormen. Het overige
+  beeld wordt bewaard, inclusief cijfers, gekleurde markeringen, handschrift,
+  logo's en onzekere herkenning. Een originele scan blijft altijd ongewijzigd.
+- Heropbouw is geen verliesvrije reconstructie en OCR is nooit foutloos.
+  Controleer de PDF op tekst en visuele details. Bij onvoldoende herkenbare
+  tekst of een niet-papierachtige pagina wordt de scan behouden. Lettertypen,
+  lijndiktes en exacte vormgeving kunnen afwijken; grootte is niet gegarandeerd.
+- De lokale Tesseract.js-engine en taaldata staan in de map ocr/. De eerste
+  versie bevat de Engelse Latin-script taaldata, zonder woordenboekcorrecties,
+  en nog geen specifiek Nederlands, Frans of Duits model. OCR kan daardoor
+  minder nauwkeurig zijn bij deze talen. Geen scans gaan naar een server.
+- Alle bestanden in ocr/ moeten met dezelfde mapstructuur worden gepubliceerd.
+  De OCR-bestanden worden los van de app-shell gecachet. De documentmap,
+  database en manifest-identiteit blijven identiek; wacht op de automatische
+  update in plaats van websitegegevens te wissen.
