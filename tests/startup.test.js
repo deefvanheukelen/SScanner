@@ -82,7 +82,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.26');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.27');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -116,7 +116,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.26');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.27');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -467,6 +467,36 @@ test('Document tile multi-selection, cancellation and atomic bulk deletion survi
   assert.deepEqual([...b.data.keys()].sort(),['deleted-documents','document:d1','documents-index']);assert.equal(b.data.get('document:d1').pages.length,2);
   const reopened=await boot(browser(null,null,b.data),{open:false});assert.equal(reopened.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Twee');
 });
+test('One tap shares a prepared PDF synchronously; setting changes cancel stale results and renaming does not re-encode',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Facturen',count:2}]));
+  let gesture=false,shared=null,shareCount=0,releaseDecode;
+  b.context.navigator.canShare=()=>true;
+  b.context.navigator.share=data=>{assert.equal(gesture,true,'share must run synchronously in the tap');shared=data;shareCount++;return Promise.resolve()};
+  await boot(b);
+  const n=b.nodes,OriginalImage=b.context.Image;
+  let hold=true;
+  b.context.Image=class extends OriginalImage{async decode(){if(hold){hold=false;await new Promise(resolve=>{releaseDecode=resolve})}}};
+  n.get('exportButton').onclick();
+  assert.equal(n.get('sharePdf').disabled,true);assert.equal(n.get('pdfPreparation').hidden,false);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(typeof releaseDecode,'function');
+  n.get('exportPaper').value='a5';n.get('exportPaper').onchange();
+  n.get('exportPaper').value='a3';n.get('exportPaper').onchange();
+  n.get('pdfName').value='Nieuwe naam';n.get('pdfName').listeners.input();
+  releaseDecode();
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('sharePdf').disabled,false);assert.equal(n.get('pdfPreparation').hidden,true);
+  assert.match(n.get('pdfResultText').textContent,/Nieuwe naam\.pdf/);
+  const encodesBefore=b.encodes.length;
+  n.get('pdfName').value='Definitieve naam';n.get('pdfName').listeners.input();
+  assert.equal(n.get('sharePdf').disabled,false);assert.equal(b.encodes.length,encodesBefore);
+  gesture=true;const sharing=n.get('sharePdf').onclick();gesture=false;await sharing;
+  assert.equal(shareCount,1);assert.equal(shared.files[0].name,'Definitieve naam.pdf');
+  const pdf=Buffer.from(await shared.files[0].arrayBuffer()).toString('latin1');
+  assert.match(pdf,/\/Count 2\b/);assert.match(pdf,/\/MediaBox \[0 0 841\.88976 1190\.55118\]/);
+  n.get('exportPaper').value='a4';n.get('exportPaper').onchange();assert.equal(n.get('sharePdf').disabled,true);
+  n.get('backButton').onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pdfResult').hidden,true);
+});
 test('Selected documents export as a ZIP with unique PDF filenames or one combined PDF; share sends both files',async()=>{
   const b=browser(null,null,libraryOf([{name:'Zelfde',count:1},{name:'Zelfde',count:2},{name:'Niet geselecteerd',count:1}]));
   const generated=[];b.context.URL=class extends URL{static createObjectURL(blob){if(blob.type==='application/pdf'||blob.type==='application/zip')generated.push(blob);return URL.createObjectURL(blob)}};
@@ -475,10 +505,13 @@ test('Selected documents export as a ZIP with unique PDF filenames or one combin
   n.get('selectDocuments').onclick();list.children[0].children[0].listeners.click();list.children[1].children[0].listeners.click();
   await n.get('exportDocuments').onclick();
   assert.equal(n.get('exportGroupOptions').hidden,false);assert.equal(n.get('exportGrouping').value,'separate');assert.equal(n.get('fileExtension').textContent,'.zip');assert.equal(n.get('exportPageCount').textContent,"3 pagina's");
-  await n.get('downloadPdf').onclick();assert.match(n.get('pdfResultText').textContent,/Documenten\.zip/);
+  for(let i=0;i<100&&n.get('sharePdf').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(n.get('sharePdf').disabled,false);
+  assert.match(n.get('pdfResultText').textContent,/Documenten\.zip/);
+  await n.get('sharePdf').onclick();assert.deepEqual(Array.from(shared.files,f=>f.name),['Zelfde.pdf','Zelfde (2).pdf']);
+  await n.get('downloadPdf').onclick();
   const zip=generated.at(-1);assert.equal(zip.type,'application/zip');const data=Buffer.from(await zip.arrayBuffer());
   assert.equal(data.readUInt32LE(0),0x04034b50);assert.ok(data.includes(Buffer.from('Zelfde.pdf')));assert.ok(data.includes(Buffer.from('Zelfde (2).pdf')));assert.ok(!data.includes(Buffer.from('Niet geselecteerd')));
-  await n.get('sharePdf').onclick();assert.deepEqual(Array.from(shared.files,f=>f.name),['Zelfde.pdf','Zelfde (2).pdf']);
   n.get('exportGrouping').value='combined';n.get('exportGrouping').onchange();assert.equal(n.get('fileExtension').textContent,'.pdf');assert.equal(n.get('pdfResult').hidden,true);
   await n.get('downloadPdf').onclick();assert.match(n.get('pdfResultText').textContent,/Documenten\.pdf/);
   const pdf=Buffer.from(await generated.at(-1).arrayBuffer()).toString('latin1');assert.match(pdf,/\/Count 3\b/);
@@ -731,7 +764,7 @@ test('A new service worker update waits until editing has ended and reloads with
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });
 
-test('A v0.1.24 two-page document is visible immediately in the v0.1.26 overview and opens with original page bytes',async()=>{
+test('A v0.1.24 two-page document is visible immediately in the v0.1.27 overview and opens with original page bytes',async()=>{
   const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
   const before=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);

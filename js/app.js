@@ -11,7 +11,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.26';
+const APP_VERSION='0.1.27';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -365,7 +365,11 @@ function renderHome(){
     $('pageList').append(card)
   });syncSelection('page')
 }
-function invalidatePdf(){state.pdf=null;$('pdfResult').hidden=true}
+let pdfRevision=0,pdfJob=null;
+function invalidatePdf(){
+  pdfRevision++;state.pdf=null;$('pdfResult').hidden=true;$('downloadAgain').hidden=true;
+  if(state.screen==='export'&&state.exportPages.length)queuePdfPreparation();
+}
 function movePage(i,d){return movePageTo(i,i+d)}
 function movePageTo(from,to){
   if(working||pageSelectionMode||state.screen!=='home'||from===to||from<0||to<0||from>=state.pages.length||to>=state.pages.length)return;
@@ -669,12 +673,16 @@ function startExport(pages,index=null,{name=state.name,returnTo='home',documents
   const docName=(name||'').trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=documents.length?documentCount(documents.length):label;$('exportPageCount').textContent=plural(pages.length);
-  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';invalidatePdf();
+  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';
   $('exportGroupOptions').hidden=!documents.length;$('exportGrouping').value=documents.length?'separate':'combined';syncExportGrouping();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
 $('exportButton').onclick=()=>{if(!working)startExport(state.pages)};
-for(const el of document.querySelectorAll('input[name=quality],#exportPaper,#pdfName'))el.addEventListener('input',invalidatePdf);
+for(const el of document.querySelectorAll('input[name=quality]'))el.addEventListener('change',invalidatePdf);
+$('exportPaper').onchange=invalidatePdf;
+$('pdfName').addEventListener('input',()=>{
+  if(state.pdf){state.pdf.name=exportFilename(!!state.pdf.files);showPdfResult(state.pdf)}
+});
 function separateExport(){return state.exportDocuments.length>1&&$('exportGrouping').value==='separate'}
 function syncExportGrouping(){
   const separate=separateExport();
@@ -686,46 +694,89 @@ function syncExportGrouping(){
 }
 $('exportGrouping').onchange=syncExportGrouping;
 function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,name:safeName($('pdfName').value)}}
-async function preparePdf(){
-  const options=pdfOptions();if(state.pdf)return state.pdf;
-  const resolutions=[];
-  let blob,name=options.name,files=null,done=0;
-  const makePdf=pages=>exportPdf(pages,options.quality,options.paper,(i)=>{$('busyText').textContent='PDF maken · '+(done+i)+' van '+state.exportPages.length},info=>resolutions.push(info));
-  if(separateExport()){
-    files=[];const used=new Set();
-    for(const doc of state.exportDocuments){
-      const base=safeName(doc.name).slice(0,-4);let filename=base+'.pdf',i=2;
-      while(used.has(filename.toLowerCase()))filename=base+' ('+(i++)+').pdf';
-      used.add(filename.toLowerCase());
-      files.push({name:filename,blob:await makePdf(doc.pages)});done+=doc.pages.length;
-    }
-    $('busyText').textContent='ZIP maken…';blob=await zipFiles(files);name=name.replace(/\.pdf$/i,'').replace(/\.zip$/i,'')+'.zip'
-  }else blob=await makePdf(state.exportPages);
-  const dpis=resolutions.map(p=>p.dpi),min=Math.min(...dpis),max=Math.max(...dpis);
-  $('pdfResolution').textContent=resolutions.length===1
-    ?resolutions[0].width+' × '+resolutions[0].height+' px · '+min+' dpi'
-    :(min===max?min+' dpi':min+'–'+max+' dpi')+' · '+resolutions.length+' pagina’s';
-  const limited=options.quality==='high'&&resolutions.some(p=>Math.max(p.width,p.height)<QUALITY.high.size*.95);
-  $('pdfQualityNote').hidden=!limited;
-  if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
-    ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
-    :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
-  state.pdf={blob,name,files};$('pdfResult').hidden=false;$('pdfResultText').textContent=name+' · '+(blob.size<1024*1024?Math.max(1,Math.round(blob.size/1024))+' kB':(blob.size/1024/1024).toFixed(1)+' MB');return state.pdf
+function exportFilename(separate){
+  const name=safeName($('pdfName').value);
+  return separate?name.replace(/\.pdf$/i,'').replace(/\.zip$/i,'')+'.zip':name;
 }
-$('downloadPdf').onclick=()=>task('PDF maken…',async()=>{const pdf=await preparePdf();downloadBlob(pdf.blob,pdf.name);message('Bestand klaar om te bewaren')});
+function showPdfResult(pdf){
+  $('pdfResult').hidden=false;
+  $('pdfResultText').textContent=pdf.name+' · '+(pdf.blob.size<1024*1024?Math.max(1,Math.round(pdf.blob.size/1024))+' kB':(pdf.blob.size/1024/1024).toFixed(1)+' MB');
+}
+function pdfPreparing(text){
+  $('pdfPreparation').hidden=false;$('pdfPreparation').textContent=text;
+  $('sharePdf').disabled=true;$('downloadPdf').disabled=true;$('retryPdf').hidden=true;
+}
+function queuePdfPreparation(){
+  pdfPreparing('PDF voorbereiden…');
+  if(pdfJob)return pdfJob;
+  // Share must be invoked directly from the user's tap. Keep a ready file
+  // instead of asynchronously generating it after the tap.
+  pdfJob=Promise.resolve().then(async()=>{
+    while(state.screen==='export'&&state.exportPages.length&&!state.pdf){
+      const revision=pdfRevision,options=pdfOptions(),pages=state.exportPages.slice(),
+        documents=state.exportDocuments.slice(),separate=separateExport();
+      const current=()=>revision===pdfRevision&&state.screen==='export'&&state.exportPages.length>0;
+      const resolutions=[];let blob,files=null,done=0;
+      try{
+        const makePdf=items=>exportPdf(items,options.quality,options.paper,i=>{
+          if(current())$('pdfPreparation').textContent='PDF voorbereiden · '+(done+i)+' van '+pages.length;
+        },info=>resolutions.push(info),current);
+        if(separate){
+          files=[];const used=new Set();
+          for(const doc of documents){
+            if(!current())break;
+            const base=safeName(doc.name).slice(0,-4);let filename=base+'.pdf',i=2;
+            while(used.has(filename.toLowerCase()))filename=base+' ('+(i++)+').pdf';
+            used.add(filename.toLowerCase());
+            const file=await makePdf(doc.pages);
+            if(!current())break;
+            files.push({name:filename,blob:file});done+=doc.pages.length;
+          }
+          if(!current())continue;
+          $('pdfPreparation').textContent='Bestanden voorbereiden…';blob=await zipFiles(files);
+        }else blob=await makePdf(pages);
+        if(!current())continue;
+        const dpis=resolutions.map(p=>p.dpi),min=Math.min(...dpis),max=Math.max(...dpis);
+        $('pdfResolution').textContent=resolutions.length===1
+          ?resolutions[0].width+' × '+resolutions[0].height+' px · '+min+' dpi'
+          :(min===max?min+' dpi':min+'–'+max+' dpi')+' · '+resolutions.length+' pagina’s';
+        const limited=options.quality==='high'&&resolutions.some(p=>Math.max(p.width,p.height)<QUALITY.high.size*.95);
+        $('pdfQualityNote').hidden=!limited;
+        if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
+          ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
+          :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
+        state.pdf={blob,name:exportFilename(separate),files};showPdfResult(state.pdf);
+        $('pdfPreparation').hidden=true;$('sharePdf').disabled=false;$('downloadPdf').disabled=false;
+      }catch(error){
+        if(!current())continue;
+        console.error(error);pdfPreparing('PDF kon niet worden voorbereid.');$('retryPdf').hidden=false;
+        break;
+      }
+    }
+  }).finally(()=>{pdfJob=null});
+  return pdfJob
+}
+$('retryPdf').onclick=()=>invalidatePdf();
+$('downloadPdf').onclick=async()=>{
+  if(working||state.screen!=='export')return;
+  // Normally the disabled button is not clickable until the file is ready.
+  if(!state.pdf&&pdfJob)await pdfJob;
+  if(state.screen!=='export'||!state.pdf)return;
+  downloadBlob(state.pdf.blob,state.pdf.name);$('downloadAgain').hidden=false;message('Bestand klaar om te bewaren')
+};
 $('downloadAgain').onclick=()=>{if(state.pdf)downloadBlob(state.pdf.blob,state.pdf.name)};
+let sharingPdf=false;
 $('sharePdf').onclick=async()=>{
-  if(working)return;
-  // A file must already exist to call Web Share synchronously in a real
-  // user gesture. First press prepares the file; second press opens sharing.
-  if(!state.pdf){await task('PDF maken…',preparePdf);if(state.pdf)message('Bestand is klaar. Tik opnieuw op Delen.');return}
+  if(working||sharingPdf||!state.pdf||state.screen!=='export')return;
   const {blob,name,files}=state.pdf,file=new File([blob],name,{type:blob.type||'application/pdf'});
+  sharingPdf=true;
   try{
     let shareFiles=files?files.map(f=>new File([f.blob],f.name,{type:'application/pdf'})):[file];
     if(!navigator.canShare?.({files:shareFiles}))shareFiles=[file];
     if(navigator.canShare?.({files:shareFiles}))await navigator.share({files:shareFiles,title:files?'Documenten':name});
-    else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
+    else{downloadBlob(blob,name);$('downloadAgain').hidden=false;message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
+  finally{sharingPdf=false}
 };
 $('menuButton').onclick=()=>{renderPhoneFolder();armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);

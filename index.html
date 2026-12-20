@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.26">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.26">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.26">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.27">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.27">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.27">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -178,7 +178,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.26" alt="" width="36" height="36"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.27" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -263,9 +263,10 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <h3>Beeldkwaliteit</h3>
         <div class="choice-list"><label><input type="radio" name="quality" value="high"><span><strong>Hoog</strong><small>Tot 300 dpi op A4 · rechtstreeks uit de bronfoto</small></span></label><label><input type="radio" name="quality" value="normal" checked><span><strong>Normaal</strong><small>Tot 150 dpi op A4 · goede balans</small></span></label><label><input type="radio" name="quality" value="small"><span><strong>Compact</strong><small>Tot 100 dpi op A4 · kleiner bestand</small></span></label></div>
         <label for="exportPaper">Paginaformaat PDF</label><select id="exportPaper"><option value="scan" selected>Origineel</option><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option></select>
-        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><span id="pdfResolution"></span><small id="pdfQualityNote" hidden></small><button id="downloadAgain" class="button secondary">Opnieuw downloaden</button></div>
+        <p id="pdfPreparation" class="small-text" role="status" hidden></p><button id="retryPdf" class="button secondary" hidden>Opnieuw proberen</button>
+        <div id="pdfResult" class="pdf-result" hidden><strong id="pdfResultText"></strong><span id="pdfResolution"></span><small id="pdfQualityNote" hidden></small><button id="downloadAgain" class="button secondary" hidden>Opnieuw downloaden</button></div>
       </div>
-      <div class="bottom-bar two-actions"><button id="sharePdf" class="button secondary"><svg><use href="#i-share"/></svg>Delen</button><button id="downloadPdf" class="button primary"><svg><use href="#i-download"/></svg>Download</button></div>
+      <div class="bottom-bar two-actions"><button id="sharePdf" class="button secondary" disabled><svg><use href="#i-share"/></svg>Delen</button><button id="downloadPdf" class="button primary" disabled><svg><use href="#i-download"/></svg>Download</button></div>
     </section>
   </main>
   <input type="file" id="fileInput" accept="image/*" hidden>
@@ -274,7 +275,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><div id="phoneFolderSettings" hidden><label>Documentmap</label><p id="phoneFolderStatus" class="small-text"></p><button id="choosePhoneFolder" type="button" class="button secondary full" hidden>Documentmap opnieuw kiezen</button></div><p class="small-text app-settings-version">Sumpel Scanner v0.1.26</p>
+    <hr><div id="phoneFolderSettings" hidden><label>Documentmap</label><p id="phoneFolderStatus" class="small-text"></p><button id="choosePhoneFolder" type="button" class="button secondary full" hidden>Documentmap opnieuw kiezen</button></div><p class="small-text app-settings-version">Sumpel Scanner v0.1.27</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -1714,9 +1715,10 @@ function pdfResolution(width,height,format){
 function needsSourceRebuild(page,quality,format){
   return page.recipeVersion===1||quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
 }
-async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
+async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{},isCurrent=()=>true){
   const options=QUALITY[quality]||QUALITY.normal,images=[];
   for(let i=0;i<pages.length;i++){
+    if(!isCurrent())return null;
     onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
     let c;
     // Legacy pages and changed formats are rewarped from the original photo.
@@ -1725,14 +1727,17 @@ async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=
       // High quality must use the original photo, not the already-compressed
       // 2600-pixel intermediate. Rectify directly at the target resolution.
       const source=await imageFromBlob(page.source,SOURCE_SIDE);
+      if(!isCurrent())return null;
       const base=await crop(source,page.points,format,quality==='high'||page.recipeVersion===1?options.size:MASTER_SIDE);
+      if(!isCurrent())return null;
       c=rotate(await filter(base,page.filter),page.turns||0);
       if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
     }else c=await imageFromBlob(page.image,options.size);
+    if(!isCurrent())return null;
     const b=await canvasBlob(c,options.jpeg);images.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,format});
     onPage(pdfResolution(c.width,c.height,format));
   }
-  return buildPdf(images,'scan')
+  return isCurrent()?buildPdf(images,'scan'):null
 }
 function safeName(name){return (name.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()||'Scan')+'.pdf'}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
@@ -2374,7 +2379,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.26';
+const APP_VERSION='0.1.27';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -2728,7 +2733,11 @@ function renderHome(){
     $('pageList').append(card)
   });syncSelection('page')
 }
-function invalidatePdf(){state.pdf=null;$('pdfResult').hidden=true}
+let pdfRevision=0,pdfJob=null;
+function invalidatePdf(){
+  pdfRevision++;state.pdf=null;$('pdfResult').hidden=true;$('downloadAgain').hidden=true;
+  if(state.screen==='export'&&state.exportPages.length)queuePdfPreparation();
+}
 function movePage(i,d){return movePageTo(i,i+d)}
 function movePageTo(from,to){
   if(working||pageSelectionMode||state.screen!=='home'||from===to||from<0||to<0||from>=state.pages.length||to>=state.pages.length)return;
@@ -3032,12 +3041,16 @@ function startExport(pages,index=null,{name=state.name,returnTo='home',documents
   const docName=(name||'').trim(),single=index!==null,p=pages[0],label=single?pageName(p,index):(docName||'Nieuw document');
   const filename=single?(p.name?.trim()||(state.pages.length===1?docName:docName?docName+' - '+label:label)||label):(docName||'Scan');
   $('exportName').textContent=documents.length?documentCount(documents.length):label;$('exportPageCount').textContent=plural(pages.length);
-  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';invalidatePdf();
+  $('pdfName').value=filename.replace(/\.pdf$/i,'');const format=normalizePaper(p.format);$('exportPaper').value=format!=='original'&&pages.every(page=>normalizePaper(page.format)===format)?format:'scan';
   $('exportGroupOptions').hidden=!documents.length;$('exportGrouping').value=documents.length?'separate':'combined';syncExportGrouping();
   $('sharePdf').hidden=typeof navigator.share!=='function';$('downloadPdf').style.gridColumn=$('sharePdf').hidden?'1/-1':'';
 }
 $('exportButton').onclick=()=>{if(!working)startExport(state.pages)};
-for(const el of document.querySelectorAll('input[name=quality],#exportPaper,#pdfName'))el.addEventListener('input',invalidatePdf);
+for(const el of document.querySelectorAll('input[name=quality]'))el.addEventListener('change',invalidatePdf);
+$('exportPaper').onchange=invalidatePdf;
+$('pdfName').addEventListener('input',()=>{
+  if(state.pdf){state.pdf.name=exportFilename(!!state.pdf.files);showPdfResult(state.pdf)}
+});
 function separateExport(){return state.exportDocuments.length>1&&$('exportGrouping').value==='separate'}
 function syncExportGrouping(){
   const separate=separateExport();
@@ -3049,46 +3062,89 @@ function syncExportGrouping(){
 }
 $('exportGrouping').onchange=syncExportGrouping;
 function pdfOptions(){return {quality:document.querySelector('input[name=quality]:checked').value,paper:$('exportPaper').value,name:safeName($('pdfName').value)}}
-async function preparePdf(){
-  const options=pdfOptions();if(state.pdf)return state.pdf;
-  const resolutions=[];
-  let blob,name=options.name,files=null,done=0;
-  const makePdf=pages=>exportPdf(pages,options.quality,options.paper,(i)=>{$('busyText').textContent='PDF maken · '+(done+i)+' van '+state.exportPages.length},info=>resolutions.push(info));
-  if(separateExport()){
-    files=[];const used=new Set();
-    for(const doc of state.exportDocuments){
-      const base=safeName(doc.name).slice(0,-4);let filename=base+'.pdf',i=2;
-      while(used.has(filename.toLowerCase()))filename=base+' ('+(i++)+').pdf';
-      used.add(filename.toLowerCase());
-      files.push({name:filename,blob:await makePdf(doc.pages)});done+=doc.pages.length;
-    }
-    $('busyText').textContent='ZIP maken…';blob=await zipFiles(files);name=name.replace(/\.pdf$/i,'').replace(/\.zip$/i,'')+'.zip'
-  }else blob=await makePdf(state.exportPages);
-  const dpis=resolutions.map(p=>p.dpi),min=Math.min(...dpis),max=Math.max(...dpis);
-  $('pdfResolution').textContent=resolutions.length===1
-    ?resolutions[0].width+' × '+resolutions[0].height+' px · '+min+' dpi'
-    :(min===max?min+' dpi':min+'–'+max+' dpi')+' · '+resolutions.length+' pagina’s';
-  const limited=options.quality==='high'&&resolutions.some(p=>Math.max(p.width,p.height)<QUALITY.high.size*.95);
-  $('pdfQualityNote').hidden=!limited;
-  if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
-    ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
-    :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
-  state.pdf={blob,name,files};$('pdfResult').hidden=false;$('pdfResultText').textContent=name+' · '+(blob.size<1024*1024?Math.max(1,Math.round(blob.size/1024))+' kB':(blob.size/1024/1024).toFixed(1)+' MB');return state.pdf
+function exportFilename(separate){
+  const name=safeName($('pdfName').value);
+  return separate?name.replace(/\.pdf$/i,'').replace(/\.zip$/i,'')+'.zip':name;
 }
-$('downloadPdf').onclick=()=>task('PDF maken…',async()=>{const pdf=await preparePdf();downloadBlob(pdf.blob,pdf.name);message('Bestand klaar om te bewaren')});
+function showPdfResult(pdf){
+  $('pdfResult').hidden=false;
+  $('pdfResultText').textContent=pdf.name+' · '+(pdf.blob.size<1024*1024?Math.max(1,Math.round(pdf.blob.size/1024))+' kB':(pdf.blob.size/1024/1024).toFixed(1)+' MB');
+}
+function pdfPreparing(text){
+  $('pdfPreparation').hidden=false;$('pdfPreparation').textContent=text;
+  $('sharePdf').disabled=true;$('downloadPdf').disabled=true;$('retryPdf').hidden=true;
+}
+function queuePdfPreparation(){
+  pdfPreparing('PDF voorbereiden…');
+  if(pdfJob)return pdfJob;
+  // Share must be invoked directly from the user's tap. Keep a ready file
+  // instead of asynchronously generating it after the tap.
+  pdfJob=Promise.resolve().then(async()=>{
+    while(state.screen==='export'&&state.exportPages.length&&!state.pdf){
+      const revision=pdfRevision,options=pdfOptions(),pages=state.exportPages.slice(),
+        documents=state.exportDocuments.slice(),separate=separateExport();
+      const current=()=>revision===pdfRevision&&state.screen==='export'&&state.exportPages.length>0;
+      const resolutions=[];let blob,files=null,done=0;
+      try{
+        const makePdf=items=>exportPdf(items,options.quality,options.paper,i=>{
+          if(current())$('pdfPreparation').textContent='PDF voorbereiden · '+(done+i)+' van '+pages.length;
+        },info=>resolutions.push(info),current);
+        if(separate){
+          files=[];const used=new Set();
+          for(const doc of documents){
+            if(!current())break;
+            const base=safeName(doc.name).slice(0,-4);let filename=base+'.pdf',i=2;
+            while(used.has(filename.toLowerCase()))filename=base+' ('+(i++)+').pdf';
+            used.add(filename.toLowerCase());
+            const file=await makePdf(doc.pages);
+            if(!current())break;
+            files.push({name:filename,blob:file});done+=doc.pages.length;
+          }
+          if(!current())continue;
+          $('pdfPreparation').textContent='Bestanden voorbereiden…';blob=await zipFiles(files);
+        }else blob=await makePdf(pages);
+        if(!current())continue;
+        const dpis=resolutions.map(p=>p.dpi),min=Math.min(...dpis),max=Math.max(...dpis);
+        $('pdfResolution').textContent=resolutions.length===1
+          ?resolutions[0].width+' × '+resolutions[0].height+' px · '+min+' dpi'
+          :(min===max?min+' dpi':min+'–'+max+' dpi')+' · '+resolutions.length+' pagina’s';
+        const limited=options.quality==='high'&&resolutions.some(p=>Math.max(p.width,p.height)<QUALITY.high.size*.95);
+        $('pdfQualityNote').hidden=!limited;
+        if(limited)$('pdfQualityNote').textContent=resolutions.some(p=>Math.max(p.width,p.height)<=QUALITY.normal.size)
+          ?'De bron bevat niet meer pixels dan Normaal. Maak een nieuwe foto voor extra detail.'
+          :'De bronresolutie beperkt het maximum. Maak een nieuwe foto voor extra detail.';
+        state.pdf={blob,name:exportFilename(separate),files};showPdfResult(state.pdf);
+        $('pdfPreparation').hidden=true;$('sharePdf').disabled=false;$('downloadPdf').disabled=false;
+      }catch(error){
+        if(!current())continue;
+        console.error(error);pdfPreparing('PDF kon niet worden voorbereid.');$('retryPdf').hidden=false;
+        break;
+      }
+    }
+  }).finally(()=>{pdfJob=null});
+  return pdfJob
+}
+$('retryPdf').onclick=()=>invalidatePdf();
+$('downloadPdf').onclick=async()=>{
+  if(working||state.screen!=='export')return;
+  // Normally the disabled button is not clickable until the file is ready.
+  if(!state.pdf&&pdfJob)await pdfJob;
+  if(state.screen!=='export'||!state.pdf)return;
+  downloadBlob(state.pdf.blob,state.pdf.name);$('downloadAgain').hidden=false;message('Bestand klaar om te bewaren')
+};
 $('downloadAgain').onclick=()=>{if(state.pdf)downloadBlob(state.pdf.blob,state.pdf.name)};
+let sharingPdf=false;
 $('sharePdf').onclick=async()=>{
-  if(working)return;
-  // A file must already exist to call Web Share synchronously in a real
-  // user gesture. First press prepares the file; second press opens sharing.
-  if(!state.pdf){await task('PDF maken…',preparePdf);if(state.pdf)message('Bestand is klaar. Tik opnieuw op Delen.');return}
+  if(working||sharingPdf||!state.pdf||state.screen!=='export')return;
   const {blob,name,files}=state.pdf,file=new File([blob],name,{type:blob.type||'application/pdf'});
+  sharingPdf=true;
   try{
     let shareFiles=files?files.map(f=>new File([f.blob],f.name,{type:'application/pdf'})):[file];
     if(!navigator.canShare?.({files:shareFiles}))shareFiles=[file];
     if(navigator.canShare?.({files:shareFiles}))await navigator.share({files:shareFiles,title:files?'Documenten':name});
-    else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
+    else{downloadBlob(blob,name);$('downloadAgain').hidden=false;message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
+  finally{sharingPdf=false}
 };
 $('menuButton').onclick=()=>{renderPhoneFolder();armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);

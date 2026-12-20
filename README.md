@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.26
+# Sumpel Scanner — versie 0.1.27
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -552,3 +552,9 @@ npm test
 
 Dit gebruikt uitsluitend de ingebouwde Node.js-testmodule; er hoeven geen
 npm-pakketten geïnstalleerd te worden.
+
+## Wijzigingen 0.1.27 — delen met één tik
+
+- PDF/ZIP wordt automatisch voorbereid op het exportscherm. Delen en Download worden actief zodra het bestand klaar is.
+- Bij wijziging van kwaliteit, formaat of groepering wordt alleen het actuele resultaat gebruikt; een nieuwe bestandsnaam vraagt geen nieuwe beeldbewerking.
+- De deelknop opent meteen het systeemeigen deelvenster. Opslag van documenten blijft ongewijzigd.

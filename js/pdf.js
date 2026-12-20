@@ -40,9 +40,10 @@ export function pdfResolution(width,height,format){
 export function needsSourceRebuild(page,quality,format){
   return page.recipeVersion===1||quality==='high'||page.format!==format||requiresRefilter(page)||requiresRewarp(page);
 }
-export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{}){
+export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onPage=()=>{},isCurrent=()=>true){
   const options=QUALITY[quality]||QUALITY.normal,images=[];
   for(let i=0;i<pages.length;i++){
+    if(!isCurrent())return null;
     onProgress(i+1,pages.length);const page=pages[i],format=paper==='scan'?normalizePaper(page.format):normalizePaper(paper);
     let c;
     // Legacy pages and changed formats are rewarped from the original photo.
@@ -51,14 +52,17 @@ export async function exportPdf(pages,quality,paper='scan',onProgress=()=>{},onP
       // High quality must use the original photo, not the already-compressed
       // 2600-pixel intermediate. Rectify directly at the target resolution.
       const source=await imageFromBlob(page.source,SOURCE_SIDE);
+      if(!isCurrent())return null;
       const base=await crop(source,page.points,format,quality==='high'||page.recipeVersion===1?options.size:MASTER_SIDE);
+      if(!isCurrent())return null;
       c=rotate(await filter(base,page.filter),page.turns||0);
       if(Math.max(c.width,c.height)>options.size)c=drawScaled(c,options.size,'high');
     }else c=await imageFromBlob(page.image,options.size);
+    if(!isCurrent())return null;
     const b=await canvasBlob(c,options.jpeg);images.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,format});
     onPage(pdfResolution(c.width,c.height,format));
   }
-  return buildPdf(images,'scan')
+  return isCurrent()?buildPdf(images,'scan'):null
 }
 export function safeName(name){return (name.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()||'Scan')+'.pdf'}
 export function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
