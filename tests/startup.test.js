@@ -35,7 +35,7 @@ function browser(draft=null,settings=null,database=null){
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
   const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},querySelector(){return {value:'normal'}},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
   const history={state:null,entries:0,pushState(state){this.state=state;this.entries++},back(){this.state=null;this.entries=Math.max(0,this.entries-1);return windowListeners.popstate?.({state:null})}};
-  const context={document:doc,history,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(name,fn){windowListeners[name]=fn},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
+  const context={document:doc,history,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(name,fn){windowListeners[name]=fn},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   // Key-aware IndexedDB mock: requests run asynchronously and transaction
   // completion happens only after all request callbacks have scheduled writes.
   // A shared map also supports a real simulated close/reopen.
@@ -80,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.21');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.22');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -114,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.21');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.22');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -462,7 +462,7 @@ test('Document tile multi-selection, cancellation and atomic bulk deletion survi
   let deleting=n.get('deleteDocuments').onclick();n.get('confirmNo').onclick();await deleting;assert.equal(list.children.length,3);
   deleting=n.get('deleteDocuments').onclick();n.get('confirmYes').onclick();await deleting;
   assert.equal(n.get('documentCount').textContent,'1 document');assert.equal(n.get('documentActions').hidden,false);
-  assert.deepEqual([...b.data.keys()].sort(),['document:d1','documents-index']);assert.equal(b.data.get('document:d1').pages.length,2);
+  assert.deepEqual([...b.data.keys()].sort(),['deleted-documents','document:d1','documents-index']);assert.equal(b.data.get('document:d1').pages.length,2);
   const reopened=await boot(browser(null,null,b.data),{open:false});assert.equal(reopened.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Twee');
 });
 test('Selected documents export as a ZIP with unique PDF filenames or one combined PDF; share sends both files',async()=>{
@@ -590,4 +590,70 @@ test('Both document and page selection expose separate select/deselect-all butto
   verify('Documents',n.get('documentList'));
   await n.get('documentList').children[0].children[0].listeners.click();
   verify('Pages',n.get('pageList'))
+});
+
+// Independent OPFS simulation: this deliberately survives a complete loss of
+// the IndexedDB map and a brand-new JS context, like an independent disk store.
+function attachReserve(b,files=new Map(),{failWrite=false}={}){
+  const handles={
+    async getFileHandle(name,{create=false}={}){
+      if(!files.has(name)&&!create)throw Object.assign(new Error('Missing'),{name:'NotFoundError'});
+      return {kind:'file',getFile:async()=>files.get(name)||new Blob([]),
+        async createWritable(){
+          let next;
+          return {async write(data){if(failWrite)throw Error('Disk full');next=data},async close(){files.set(name,next)},async abort(){}}
+        }}
+    },
+    async *entries(){for(const name of files.keys())yield [name,await this.getFileHandle(name)]}
+  };
+  b.context.navigator.storage={persisted:async()=>true,getDirectory:async()=>({getDirectoryHandle:async(name)=>{
+    assert.equal(name,'sumpel-scanner-reserve-v1');return handles
+  }})};
+  return files
+}
+test('An upgrade seeds a separate reserve and a completely erased IndexedDB is rebuilt losslessly from it',async()=>{
+  const db=libraryOf([{name:'Facturen',count:3},{name:'Notities',count:2}]),original=structuredClone(db.get('document:d0'));
+  const b=browser(null,null,db),files=attachReserve(b);await boot(b,{open:false});
+  assert.equal(files.size,2);assert.match(b.nodes.get('reserveStatus').textContent,/bijgewerkt/);
+  const empty=new Map(),next=browser(null,null,empty);attachReserve(next,files);await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentCount').textContent,'2 documenten');
+  assert.match(next.nodes.get('recoveryNotice').textContent,/2 documenten hersteld/);
+  const restored=empty.get('document:d0');assert.equal(restored.name,original.name);
+  for(let i=0;i<original.pages.length;i++){
+    assert.deepEqual(restored.pages[i].points,original.pages[i].points);
+    assert.equal(await restored.pages[i].source.text(),await original.pages[i].source.text());
+    assert.equal(restored.pages[i].format,original.pages[i].format)
+  }
+  await next.nodes.get('documentList').children.find(card=>card.children[1].children[0].children[0].textContent==='Facturen').children[0].listeners.click();
+  assert.equal(next.nodes.get('pageList').children.length,3)
+});
+test('Changes and deliberate deletion are mirrored; deletion is not resurrected from reserve after loss of IndexedDB',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Een',count:1},{name:'Twee',count:1}])),files=attachReserve(b);await boot(b,{open:false});
+  const n=b.nodes;await n.get('documentList').children[0].children[0].listeners.click();
+  n.get('documentName').value='Een aangepast';n.get('documentName').listeners.input();await new Promise(r=>setImmediate(r));n.get('backButton').onclick();
+  const deleting=n.get('documentList').children.find(card=>card.children[1].children[0].children[0].textContent==='Twee').children[1].children[1].children[2].listeners.click();
+  n.get('confirmYes').onclick();await deleting;
+  const next=browser(null,null,new Map());attachReserve(next,files);await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(next.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Een aangepast')
+});
+test('Reserve remains usable when IndexedDB fails, and new edits recover when IndexedDB becomes available again',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Oud',count:1}])),files=attachReserve(b);await boot(b,{open:false});
+  const offline=browser(null,null,new Map());attachReserve(offline,files);offline.context.indexedDB=undefined;await boot(offline,{open:false});
+  const n=offline.nodes;assert.equal(n.get('documentCount').textContent,'1 document');await n.get('documentList').children[0].children[0].listeners.click();
+  n.get('documentName').value='Nieuw';n.get('documentName').listeners.input();await new Promise(r=>setImmediate(r));n.get('backButton').onclick();
+  const next=browser(null,null,new Map());attachReserve(next,files);await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Nieuw');
+});
+test('Portable backup exports genuine original bytes and restores on a clean storage location without overwriting existing documents',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Mijn scans',count:2}]));
+  const generated=[];b.context.URL=class extends URL{static createObjectURL(blob){if(blob.type==='application/x-sumpel-scanner-backup')generated.push(blob);return URL.createObjectURL(blob)}};
+  await boot(b,{open:false});await b.nodes.get('createBackup').onclick();assert.equal(generated.length,1);
+  const destination=browser();await boot(destination,{open:false});const n=destination.nodes;
+  await n.get('backupInput').listeners.change({target:{files:[generated[0]],value:''}});
+  assert.equal(n.get('documentCount').textContent,'1 document');
+  const doc=destination.data.get('document:d0');
+  assert.equal(await doc.pages[0].source.text(),await b.data.get('document:d0').pages[0].source.text());
+  await n.get('backupInput').listeners.change({target:{files:[generated[0]],value:''}});
+  assert.equal(n.get('documentCount').textContent,'2 documenten');assert.deepEqual(destination.data.get('document:d0'),doc)
 });

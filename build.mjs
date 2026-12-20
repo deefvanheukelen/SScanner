@@ -4,7 +4,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 const root=new URL('./',import.meta.url);
 const read=name=>readFile(new URL(name,root),'utf8');
 const escapeScript=s=>s.replace(/<\/script/gi,'<\\/script');
-const order=['vision','images','storage','pdf','camera','crop-editor','page-order','zip'];
+const order=['vision','images','backup','storage','pdf','camera','crop-editor','page-order','zip'];
 const sources=Object.fromEntries(await Promise.all([...order,'vision-worker','app'].map(async name=>[name,await read('js/'+name+'.js')])));
 const binding=name=>'__'+name.replaceAll('-','_');
 const importPattern=/^import\s+\{([^}]+)\}\s+from\s+'\.\/([\w-]+)\.js';\s*$/gm;

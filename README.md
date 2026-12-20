@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.21
+# Sumpel Scanner — versie 0.1.22
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,27 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.22 — gegevensbehoud
+
+- Naast de bestaande IndexedDB-database maakt de app automatisch een
+  versie-onafhankelijke herstelkopie per document in de origin-private
+  bestandopslag (OPFS), als de browser deze mogelijkheid biedt. Bij het openen
+  worden beide opslaglocaties gecontroleerd en ontbrekende/nieuwere documenten
+  teruggezet. Bewuste verwijderingen krijgen een verwijdermarkering zodat ze
+  niet opnieuw verschijnen.
+- In Instellingen > Documenten en reservekopie kun je een volledig
+  `.sumpelscan`-reservebestand downloaden en terugzetten. Alle beelden blijven
+  bytegetrouw, inclusief originele foto’s en bewerkingsgegevens; bestaande
+  documenten worden bij import nooit overschreven.
+- Lokale opslag controleren toont de status en het gebruikte websiteadres.
+  Onleesbare pagina’s worden niet stilzwijgend uit een document verwijderd.
+- De eerste start kan langer duren doordat bestaande scans worden
+  veiliggesteld. Een reservekopie in OPFS beschermt tegen verlies van de
+  afzonderlijke database, maar niet tegen het wissen van alle sitegegevens,
+  het wisselen van domein/browserprofiel of verlies van het toestel.
+  Bewaar daarom een reservebestand bij je eigen bestanden. Reeds fysiek
+  gewiste scans kunnen niet door een software-update worden teruggehaald.
 
 ## Wijzigingen 0.1.21
 
