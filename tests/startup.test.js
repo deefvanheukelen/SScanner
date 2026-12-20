@@ -82,7 +82,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.29');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.30');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -116,7 +116,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.29');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.30');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -808,7 +808,7 @@ test('A new service worker update waits until editing has ended and reloads with
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });
 
-test('A v0.1.24 two-page document is visible immediately in the v0.1.29 overview and opens with original page bytes',async()=>{
+test('A v0.1.24 two-page document is visible immediately in the v0.1.30 overview and opens with original page bytes',async()=>{
   const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
   const before=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);
@@ -896,12 +896,13 @@ async function deviceFiles(t){
     async names(){return fs.readdir(path.join(root,'Sumpel Scanner'))}
   }
 }
-test('Phone folder setup migrates existing scans, remembers permission and reloads the actual files after complete browser storage loss',async t=>{
+async function connectBackup(b){await b.nodes.get('syncPhoneFolder').onclick()}
+test('Optional phone backup copies existing scans and restores them after complete browser storage loss',async t=>{
   const storage=await deviceFiles(t),db=libraryOf([{name:'Facturen',count:2}]),original=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);storage.attach(b);await boot(b,{open:false});
-  assert.equal(b.nodes.get('newDocument').disabled,true);
-  assert.equal(b.nodes.get('phoneFolderSetup').hidden,false);
-  await b.nodes.get('connectPhoneFolder').onclick();
+  assert.equal(b.nodes.get('newDocument').disabled,false);
+  assert.equal(b.nodes.get('phoneFolderSetup').hidden,true);
+  await connectBackup(b);
   assert.equal(storage.picks,1);
   assert.equal(b.nodes.get('phoneFolderSetup').hidden,true);
   assert.equal(b.nodes.get('newDocument').disabled,false);
@@ -915,60 +916,123 @@ test('Phone folder setup migrates existing scans, remembers permission and reloa
   assert.equal(reopened.nodes.get('pageList').children.length,2);
   // All browser data (including its folder handle) has been erased.
   const wiped=browser(null,null,new Map());storage.attach(wiped);await boot(wiped,{open:false});
-  assert.equal(wiped.nodes.get('documentsEmpty').hidden,true);
-  await wiped.nodes.get('connectPhoneFolder').onclick();
+  assert.equal(wiped.nodes.get('documentsEmpty').hidden,false);
+  await connectBackup(wiped);
   assert.equal(storage.picks,2,'browser reset requires a new permission');
   assert.equal(wiped.nodes.get('documentCount').textContent,'1 document');
   await wiped.nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(wiped.nodes.get('pageList').children.length,2)
 });
-test('Phone folder automatically stores new documents, changes and deletions outside browser storage',async t=>{
+test('Phone backup automatically stores new documents, changes and deletions when permission is granted',async t=>{
   const storage=await deviceFiles(t),b=browser();storage.attach(b);await boot(b,{open:false});
-  await b.nodes.get('connectPhoneFolder').onclick();b.nodes.get('newDocument').onclick();
+  await connectBackup(b);b.nodes.get('newDocument').onclick();
   b.nodes.get('documentName').value='Nieuwe scan';b.nodes.get('documentName').listeners.input();
-  // Wait for the real file write to complete rather than treating an in-memory
-  // summary as a successful save.
   for(let n=0;n<100;n++){await new Promise(r=>setTimeout(r,10));if((await storage.names()).length){try{const id=(await storage.names())[0].slice(4,-6);if((await storage.read(id)).name==='Nieuwe scan')break}catch{}}}
   const [file]=await storage.names(),id=file.slice(4,-6);
   assert.equal((await storage.read(id)).name,'Nieuwe scan');
   b.nodes.get('backButton').onclick();
   const next=browser(null,null,b.data);storage.attach(next);await boot(next,{open:false});
-  for(let n=0;n<100&&!next.context.document.documentElement.dataset.appReady;n++)await new Promise(r=>setTimeout(r,10));
   assert.equal(next.nodes.get('documentCount').textContent,'1 document');
   const deleting=next.nodes.get('documentList').children[0].children[1].children[1].children[2].listeners.click();
   next.nodes.get('confirmYes').onclick();await deleting;
   const marker=await storage.read(id);assert.equal(marker.deleted,true);assert.equal(marker.pages,undefined);
-  const wipe=browser();storage.attach(wipe);await boot(wipe,{open:false});await wipe.nodes.get('connectPhoneFolder').onclick();
+  const wipe=browser();storage.attach(wipe);await boot(wipe,{open:false});await connectBackup(wipe);
   assert.equal(wipe.nodes.get('documentCount').textContent,'0 documenten')
 });
-test('Revoked folder permission reconnects without asking for another directory',async t=>{
-  const storage=await deviceFiles(t),b=browser(null,null,libraryOf([{name:'Scan',count:1}]));storage.attach(b);await boot(b,{open:false});await b.nodes.get('connectPhoneFolder').onclick();
+test('Revoked folder permission never blocks normal startup, editing, creating or deleting scans',async t=>{
+  const storage=await deviceFiles(t),b=browser(null,null,libraryOf([{name:'Scan',count:1}]));storage.attach(b);await boot(b,{open:false});await connectBackup(b);
   storage.deny();
   const reopened=browser(null,null,b.data);storage.attach(reopened);await boot(reopened,{open:false});
-  assert.equal(reopened.nodes.get('phoneFolderSetup').hidden,false);
-  assert.equal(reopened.nodes.get('newDocument').disabled,true);
-  await reopened.nodes.get('connectPhoneFolder').onclick();
-  assert.equal(storage.picks,1);assert.equal(storage.requests,1);
+  assert.equal(reopened.nodes.get('phoneFolderSetup').hidden,true);
+  assert.equal(reopened.nodes.get('newDocument').disabled,false);
   assert.equal(reopened.nodes.get('documentCount').textContent,'1 document');
+  await reopened.nodes.get('documentList').children[0].children[0].listeners.click();
+  assert.equal(reopened.nodes.get('pageList').children.length,1);
+  reopened.nodes.get('documentName').value='Bewerkt';reopened.nodes.get('documentName').listeners.input();
+  for(let n=0;n<100&&b.data.get('document:d0').name!=='Bewerkt';n++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(b.data.get('document:d0').name,'Bewerkt');
+  assert.equal((await storage.read('d0')).name,'Scan');
+  await reopened.nodes.get('backButton').onclick();
+  reopened.nodes.get('newDocument').onclick();
+  reopened.nodes.get('documentName').value='Nieuw';reopened.nodes.get('documentName').listeners.input();
+  for(let n=0;n<100&&![...b.data.values()].some(d=>d?.name==='Nieuw');n++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(storage.picks,1);assert.equal(storage.requests,0);
+  const next=browser(null,null,b.data);storage.attach(next);await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentCount').textContent,'2 documenten');
+  assert.equal(next.nodes.get('phoneFolderSetup').hidden,true);
+  const cards=next.nodes.get('documentList').children;
+  const original=cards.find(c=>c.children[1].children[0].children[0].textContent==='Bewerkt');
+  assert.ok(original);
+  const deleting=original.children[1].children[1].children[2].listeners.click();
+  next.nodes.get('confirmYes').onclick();await deleting;
+  assert.equal(b.data.has('document:d0'),false);
+  assert.equal(storage.requests,0);
+  // A later optional sync propagates the deletion and new document.
+  await connectBackup(next);
+  assert.equal(storage.picks,1);assert.equal(storage.requests,1);
+  assert.equal((await storage.read('d0')).deleted,true);
+  storage.deny();
+  const final=browser(null,null,b.data);storage.attach(final);await boot(final,{open:false});
+  assert.equal(final.nodes.get('phoneFolderSetup').hidden,true);
+  assert.equal(final.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(storage.requests,1);
 });
-test('Manually removed files are not regenerated from old browser copies after the initial migration',async t=>{
+test('One-time v0.1.29 external-only migration preserves original photo bytes across repeated launches with no permission',async t=>{
+  const storage=await deviceFiles(t),db=libraryOf([{name:'Externe scan',count:2},{name:'Alleen in de map',count:3}]),original=structuredClone(db.get('document:d0')),remoteOnly=structuredClone(db.get('document:d1'));
+  const b=browser(null,null,db);storage.attach(b);await boot(b,{open:false});await connectBackup(b);
+  // Recreate a genuine pre-v0.1.30 installation: handle + external files,
+  // but no IDB full-resolution scan (v0.1.29 saved only in the directory).
+  const config=db.get('phone-folder-v1');delete config.localReady;
+  db.delete('document:d0');db.delete('document:d1');db.delete('documents-index');
+  // Also migrate a pending update that was not written to the old folder.
+  db.set('phone-pending:d0',{...original,name:'Laatste versie',updatedAt:original.updatedAt+1});
+  storage.deny();
+  const migration=browser(null,null,db);storage.attach(migration);await boot(migration,{open:false});
+  assert.equal(migration.nodes.get('phoneFolderSetup').hidden,false);
+  assert.equal(migration.nodes.get('newDocument').disabled,true);
+  assert.equal(storage.requests,0,'never prompt automatically');
+  await migration.nodes.get('connectPhoneFolder').onclick();
+  assert.equal(storage.requests,1);
+  assert.equal(migration.nodes.get('phoneFolderSetup').hidden,true);
+  assert.equal(db.get('phone-folder-v1').localReady,true);
+  assert.equal(db.get('document:d0').name,'Laatste versie');
+  assert.equal(db.has('phone-pending:d0'),false);
+  assert.equal(db.get('document:d1').name,'Alleen in de map');
+  for(let i=0;i<3;i++)assert.equal(await db.get('document:d1').pages[i].source.text(),await remoteOnly.pages[i].source.text());
+  for(let i=0;i<2;i++)assert.equal(await db.get('document:d0').pages[i].source.text(),await original.pages[i].source.text());
+  for(let i=0;i<3;i++){
+    storage.deny();
+    const next=browser(null,null,db);storage.attach(next);await boot(next,{open:false});
+    assert.equal(next.nodes.get('phoneFolderSetup').hidden,true);
+    assert.equal(next.nodes.get('newDocument').disabled,false);
+    assert.equal(next.nodes.get('documentCount').textContent,'2 documenten');
+    await next.nodes.get('documentList').children[0].children[0].listeners.click();
+    assert.equal(next.nodes.get('pageList').children.length,2);
+    assert.equal(storage.requests,1);
+  }
+  assert.equal(storage.picks,1);
+});
+test('An external backup file removed manually does not delete the live local document',async t=>{
   const storage=await deviceFiles(t),db=libraryOf([{name:'Oude scan',count:1}]),b=browser(null,null,db);
-  storage.attach(b);await boot(b,{open:false});await b.nodes.get('connectPhoneFolder').onclick();
+  storage.attach(b);await boot(b,{open:false});await connectBackup(b);
   const fs=await import('node:fs/promises'),path=await import('node:path');
   await fs.unlink(path.join(storage.root,'Sumpel Scanner','doc-d0.sscan'));
   const next=browser(null,null,db);storage.attach(next);await boot(next,{open:false});
-  assert.equal(next.nodes.get('documentCount').textContent,'0 documenten');assert.deepEqual(await storage.names(),[])
+  assert.equal(next.nodes.get('documentCount').textContent,'1 document');assert.deepEqual(await storage.names(),['doc-d0.sscan'])
 });
-test('A failed write leaves the previous physical scan intact and a later reconnection commits the pending update',async t=>{
+test('A failed backup write leaves the previous physical scan intact and does not lose the local update',async t=>{
   const storage=await deviceFiles(t),b=browser(null,null,libraryOf([{name:'Origineel',count:1}]));
-  storage.attach(b);await boot(b,{open:false});await b.nodes.get('connectPhoneFolder').onclick();
+  storage.attach(b);await boot(b,{open:false});await connectBackup(b);
   await b.nodes.get('documentList').children[0].children[0].listeners.click();
   storage.setFail(true);b.nodes.get('documentName').value='Bijgewerkt';b.nodes.get('documentName').listeners.input();
-  for(let n=0;n<100&&!b.data.has('phone-pending:d0');n++)await new Promise(r=>setTimeout(r,10));
+  for(let n=0;n<100&&b.data.get('document:d0').name!=='Bijgewerkt';n++)await new Promise(r=>setTimeout(r,10));
   assert.equal((await storage.read('d0')).name,'Origineel');
-  assert.equal(b.data.get('phone-pending:d0').name,'Bijgewerkt');
-  storage.setFail(false);
-  const reopened=browser(null,null,b.data);storage.attach(reopened);await boot(reopened,{open:false});
+  assert.equal(b.data.get('document:d0').name,'Bijgewerkt');
+  storage.deny();
+  const offline=browser(null,null,b.data);storage.attach(offline);await boot(offline,{open:false});
+  assert.equal(offline.nodes.get('phoneFolderSetup').hidden,true);
+  assert.equal(offline.nodes.get('documentCount').textContent,'1 document');
+  storage.setFail(false);await connectBackup(offline);
   assert.equal((await storage.read('d0')).name,'Bijgewerkt');
-  assert.equal(reopened.data.has('phone-pending:d0'),false);
+  assert.equal(offline.data.has('phone-pending:d0'),false);
 });

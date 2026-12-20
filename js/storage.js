@@ -283,12 +283,14 @@ function deleteBrowserDocuments(ids){
 
 
 // Actual device storage: a user-visible Documents/Sumpel Scanner directory,
-// not OPFS or a Cache Storage location. Only its access handle is remembered
-// in the browser. The folder contents are authoritative once linked.
+// not OPFS or a Cache Storage location. From v0.1.30 this is an optional
+// external backup. The stable local database and its mirrors remain usable
+// even when Android revokes the directory permission between app sessions.
 const PHONE_CONFIG='phone-folder-v1',PHONE_PENDING='phone-pending:',PHONE_NAME='Sumpel Scanner';
 let phoneConfig=null,phoneChecked=false,phoneReady=false,phoneError='',phoneRemembered=false,phoneQueue=Promise.resolve();
 function supportsPhoneFolder(){return typeof globalThis.showDirectoryPicker==='function'}
-export function phoneFolderStatus(){return {supported:supportsPhoneFolder(),linked:!!phoneConfig,ready:phoneReady,name:phoneConfig?.handle?.name||PHONE_NAME,error:phoneError}}
+function needsPhoneImport(){return supportsPhoneFolder()&&!!phoneConfig&&!phoneConfig.localReady}
+export function phoneFolderStatus(){return {supported:supportsPhoneFolder(),linked:!!phoneConfig,ready:phoneReady,needsImport:needsPhoneImport(),name:phoneConfig?.handle?.name||PHONE_NAME,error:phoneError}}
 function phoneJob(fn){const job=phoneQueue.catch(()=>{}).then(fn);phoneQueue=job;return job}
 function getConfig(){return transaction('readonly',(store,finish,fail)=>get(store,PHONE_CONFIG,finish,fail))}
 function putConfig(config){return transaction('readwrite',(store,finish)=>{store.put(config,PHONE_CONFIG);finish(true)})}
@@ -308,7 +310,7 @@ async function checkFolder(){
   if(!phoneConfig){phoneReady=false;return false}
   try{
     if(await folderPermission(phoneConfig.handle)!=='granted'){
-      phoneReady=false;phoneError='Geef opnieuw toegang tot je documentmap.';return false
+      phoneReady=false;phoneError='De reservekopie wordt niet bijgewerkt zolang de map niet verbonden is.';return false
     }
     phoneReady=true;phoneError=phoneRemembered?'':'Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';return true
   }catch(error){phoneReady=false;phoneError='De documentmap is niet toegankelijk.';return false}
@@ -348,13 +350,13 @@ async function writePhoneRecord(doc){
   }
 }
 async function readPhoneRecords(){
-  const records=new Map();let errors=0;
+  const records=new Map(),unreadable=new Set();let errors=0;
   for await(const [name,handle] of phoneConfig.handle.entries()){
     if(handle.kind!=='file'||!/^doc-[a-zA-Z0-9._-]{1,120}\.sscan$/.test(name))continue;
     const id=name.slice(4,-6);
-    try{const doc=await readPhoneRecord(id);if(doc)records.set(id,doc);else errors++}catch(error){errors++;console.warn('Document niet leesbaar',error)}
+    try{const doc=await readPhoneRecord(id);if(doc)records.set(id,doc);else{errors++;unreadable.add(id)}}catch(error){errors++;unreadable.add(id);console.warn('Document niet leesbaar',error)}
   }
-  return {records,errors}
+  return {records,errors,unreadable}
 }
 async function listPhonePending(){
   return transaction('readonly',(store,finish,fail)=>{
@@ -367,45 +369,62 @@ async function listPhonePending(){
     }
   })
 }
-function stagePhone(doc){return transaction('readwrite',(store,finish)=>{store.put(doc,PHONE_PENDING+doc.id);finish(true)})}
 function unstagePhone(id){return transaction('readwrite',(store,finish)=>{store.delete(PHONE_PENDING+id);finish(true)})}
-// A previously interrupted write can be completed only when the file is
-// accessible again. Never overwrite a newer revision or resurrect a deletion.
-async function flushPhonePending(){
-  let records;
-  try{records=await listPhonePending()}catch{return}
-  for(const doc of records){
-    const old=await readPhoneRecord(doc.id);
-    if(!old||newer(old,doc)===doc&&!sameRevision(old,doc))await writePhoneRecord(doc);
-    try{await unstagePhone(doc.id)}catch{}
+// A previously connected folder can contain the ONLY full-resolution scan.
+// Import all accessible records into durable app storage before marking the
+// transition complete. Read pending v0.1.26–29 writes as well. A deletion
+// always wins over a live revision, wherever it was stored.
+async function reconcilePhoneFolder(local){
+  const legacy=needsPhoneImport(),{records,errors,unreadable}=await readPhoneRecords();
+  const pending=await listPhonePending(),byId=new Map(local.map(d=>[d.id,d]));
+  const incoming=new Map(records);
+  for(const doc of pending)incoming.set(doc.id,newer(incoming.get(doc.id),doc));
+  for(const [id,doc] of incoming){
+    const summary=byId.get(id),marker=readDeletionMarkers().get(id);
+    if(doc.deleted){
+      if(!marker||summary)await deleteBrowserDocuments([id]);
+      byId.delete(id);
+      continue
+    }
+    if(marker||summary&&newer(summary,doc)===summary)continue;
+    // Do not store a Blob referencing a physical file that could be replaced
+    // or removed. Detach all ORIGINAL image bytes, not just the thumbnail.
+    const snapshot=doc===records.get(id)?await readPhoneRecord(id,{copy:true}):doc;
+    if(!snapshot||snapshot.deleted||!sameRevision(snapshot,doc))throw Error('Document gewijzigd tijdens het overnemen. Probeer opnieuw.');
+    await saveBrowserDocument(snapshot);
+    byId.set(id,documentSummary(snapshot))
   }
-}
-async function migratePhoneFolder(){
-  if(phoneConfig.migrated)return;
-  // Import legacy documents exactly once; a later restart uses the actual
-  // directory instead of resurrecting files from an obsolete browser copy.
-  let legacy=[];
-  try{legacy=await readBrowserDocuments()}catch(error){
-    // If the original storage is inaccessible, do not silently mark the
-    // migration finished. The connected physical folder is still readable.
-    phoneError='Oude browserdocumenten konden nog niet worden gecontroleerd.';return
+  // Old pending snapshots are now safely incorporated or superseded locally.
+  // Never remove the physical sources during this migration.
+  for(const doc of pending)await unstagePhone(doc.id);
+  if(legacy&&errors)throw Error('Niet alle bestanden konden worden overgenomen. Controleer de bestaande documentmap.');
+  if(!phoneConfig.localReady||!phoneConfig.migrated){
+    const previous=phoneConfig;
+    phoneConfig={...phoneConfig,localReady:true,migrated:true};
+    if(!await rememberPhoneConfig()){
+      phoneConfig=previous;
+      if(legacy)throw Error('De overgang kon nog niet blijvend worden opgeslagen. Probeer opnieuw.')
+    }
   }
-  const {records}=await readPhoneRecords();
-  for(const summary of legacy){
-    const previous=records.get(summary.id)||await readPhoneRecord(summary.id);
-    if(previous?.deleted||previous&&previous.updatedAt>=summary.updatedAt)continue;
-    const doc=await readBrowserDocument(summary.id);
-    if(!doc)throw Error('Een oud document kon niet worden gekopieerd.');
-    await writePhoneRecord(doc)
-  }
-  // Bring old intentional deletion markers along so selecting the same map
-  // after browser cleanup cannot bring back a removed scan.
-  for(const marker of readDeletionMarkers().values()){
-    const existing=records.get(marker.id);
-    if(existing&&!existing.deleted)await writePhoneRecord(marker)
-  }
-  phoneConfig={...phoneConfig,migrated:true};
-  if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.'
+  // Once local import succeeds, inability to refresh the external backup must
+  // never disable the library or prevent a document from being saved.
+  const result=[...byId.values()];
+  reserve.missing=expectedIds().filter(id=>!byId.has(id)&&!readDeletionMarkers().has(id)).length;
+  try{
+    for(const [id,marker] of readDeletionMarkers()){
+      const old=records.get(id);
+      if(!unreadable.has(id)&&(!old||!sameRevision(old,marker)&&newer(old,marker)===marker))await writePhoneRecord(marker)
+    }
+    for(const summary of result){
+      const old=records.get(summary.id);
+      if(unreadable.has(summary.id)||old&&newer(old,summary)===old)continue;
+      const doc=await readBrowserDocument(summary.id);
+      if(!doc)throw Error('Lokaal document kon niet worden gelezen voor de reservekopie.');
+      await writePhoneRecord(doc)
+    }
+    if(errors)phoneError='Niet alle reservekopieën konden worden gelezen.'
+  }catch(error){failedFolder(error)}
+  return result
 }
 // This must start directly from a real click: the system picker and permission
 // dialog require transient user activation. A suggested Documents directory is
@@ -414,10 +433,12 @@ export async function connectPhoneFolder({choose=false}={}){
   if(!supportsPhoneFolder())throw Error('Gebruik een recente versie van Chrome voor opslag in een documentmap.');
   let handle;
   try{
-    if(!choose&&phoneConfig?.handle&&!phoneReady&&typeof phoneConfig.handle.requestPermission==='function'){
-      const permission=await phoneConfig.handle.requestPermission({mode:'readwrite'});
-      if(permission!=='granted')throw Error('Toegang tot de documentmap is niet verleend.');
-      handle=phoneConfig.handle
+    if(!choose&&phoneConfig?.handle){
+      handle=phoneConfig.handle;
+      if(typeof handle.requestPermission==='function'){
+        const permission=await handle.requestPermission({mode:'readwrite'});
+        if(permission!=='granted')throw Error('Toegang tot de documentmap is niet verleend.')
+      }
     }else{
       const selected=await globalThis.showDirectoryPicker({id:'sumpel-scanner-documents',mode:'readwrite',startIn:'documents'});
       handle=selected.name===PHONE_NAME?selected:await selected.getDirectoryHandle(PHONE_NAME,{create:true})
@@ -438,80 +459,67 @@ export async function connectPhoneFolder({choose=false}={}){
     if(error.name==='AbortError')return false;
     throw error
   }
-  // Once migrated, never resurrect old browser copies even if the user
-  // has explicitly removed the old folder and is now choosing a new one.
-  phoneConfig={handle,migrated:!!phoneConfig?.migrated};phoneChecked=true;phoneReady=true;phoneError='';
+  // Keep the migration flag when reconnecting. A new backup is optional
+  // and must not introduce a mandatory permission gate.
+  phoneConfig={handle,migrated:!!phoneConfig?.migrated,localReady:phoneConfig?!!phoneConfig.localReady:true};phoneChecked=true;phoneReady=true;phoneError='';
   if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';
   return true
 }
-function failedFolder(error){phoneReady=false;phoneError=error?.message||'De documentmap is niet toegankelijk.'}
+function failedFolder(error){phoneReady=false;phoneError='Reservekopie niet bijgewerkt: '+(error?.message||'map niet toegankelijk')}
 export async function readDocuments(){
   if(!supportsPhoneFolder())return readBrowserDocuments();
   await loadPhoneConfig();
-  if(!phoneConfig)return readBrowserDocuments(); // Existing scans stay visible until setup.
   return phoneJob(async()=>{
-    if(!await checkFolder())return [];
-    try{
-      await migratePhoneFolder();
-      await flushPhonePending();
-      const {records,errors}=await readPhoneRecords(),result=[];
-      for(const doc of records.values()){
-        if(doc.deleted)continue;
-        const summary=documentSummary(doc);
-        // Detach thumbnail bytes from the on-disk file so a later atomic
-        // replacement cannot invalidate an object URL used by the overview.
-        if(summary.thumb instanceof Blob)summary.thumb=new Blob([await summary.thumb.arrayBuffer()],{type:summary.thumb.type});
-        result.push(summary)
-      }
-      reserve={available:true,complete:!errors,recovered:0,primary:true,missing:errors+(!phoneConfig.migrated?1:0),cleanupPending:false};
-      return result
-    }catch(error){failedFolder(error);throw error}
+    // Only the transition from the old, external-only storage needs a user
+    // gesture if access was revoked. All future launches work without it.
+    if(needsPhoneImport()&&!await checkFolder())return [];
+    const local=await readBrowserDocuments();
+    if(!phoneConfig||!await checkFolder())return local;
+    try{return await reconcilePhoneFolder(local)}
+    catch(error){
+      failedFolder(error);
+      if(needsPhoneImport())throw error;
+      // Preserve any successful imports even if a later record failed.
+      return readBrowserDocuments()
+    }
   })
 }
 export async function readDocument(id){
-  if(!supportsPhoneFolder()||!phoneConfig)return readBrowserDocument(id);
+  if(!supportsPhoneFolder())return readBrowserDocument(id);
   await phoneQueue.catch(()=>{});
-  if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
-  const doc=await readPhoneRecord(id,{copy:true});
-  return doc&&!doc.deleted?doc:null
+  if(needsPhoneImport())throw Error('Neem je bestaande documenten eerst eenmalig over.');
+  return readBrowserDocument(id)
 }
 export function saveDocument(doc){
   if(!supportsPhoneFolder())return saveBrowserDocument(doc);
   const snapshot=structuredClone(doc);
   return phoneJob(async()=>{
-    try{
-      if(!await checkFolder())throw Error('Verbind je documentmap om het document te bewaren.');
+    if(needsPhoneImport())throw Error('Neem je bestaande documenten eerst eenmalig over.');
+    // Commit local data first. Never request external access when scanning,
+    // editing or saving. A failed backup leaves the successful local save.
+    await saveBrowserDocument(snapshot);
+    if(phoneConfig&&await checkFolder())try{
       const previous=await readPhoneRecord(snapshot.id);
-      if(previous?.deleted)throw Error('Dit document is verwijderd.');
-      if(previous?.updatedAt>snapshot.updatedAt)throw Error('Het document is op een andere plaats gewijzigd.');
-      await writePhoneRecord(snapshot);
-      try{await unstagePhone(snapshot.id)}catch{}
-      return snapshot.id
-    }catch(error){
-      if(error.message!=='Dit document is verwijderd.'&&error.message!=='Het document is op een andere plaats gewijzigd.'){
-        try{await stagePhone(snapshot)}catch{}
-        failedFolder(error)
-      }
-      throw error
-    }
+      if(!previous||newer(previous,snapshot)===snapshot&&!sameRevision(previous,snapshot))await writePhoneRecord(snapshot);
+      else if(!sameRevision(previous,snapshot))throw Error('De reservekopie bevat een andere revisie. Werk de reservekopie bij via Instellingen.')
+    }catch(error){failedFolder(error)}
+    return snapshot.id
   })
 }
 export function deleteStoredDocument(id){return deleteStoredDocuments([id])}
 export async function deleteStoredDocuments(ids){
   if(!supportsPhoneFolder())return deleteBrowserDocuments(ids);
   const unique=[...new Set(ids)];
-  const outcome=await phoneJob(async()=>{
-    if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
-    for(const id of unique){
-      const old=await readPhoneRecord(id);
-      // Replace the scan with a tiny payload-free deletion marker, so older
-      // stored copies cannot return. This only touches our own document file.
-      if(old&&!old.deleted)await writePhoneRecord({id,deleted:true,updatedAt:Math.max(Date.now(),old.updatedAt+1)});
-      try{await unstagePhone(id)}catch{}
-    }
-    return {ids:unique,complete:true}
-  });
-  // Once deletion is durable in the phone folder, clean any legacy copy.
-  try{const cleanup=await deleteBrowserDocuments(unique);outcome.complete=cleanup.complete}catch{outcome.complete=false}
-  return outcome
+  return phoneJob(async()=>{
+    if(needsPhoneImport())throw Error('Neem je bestaande documenten eerst eenmalig over.');
+    const outcome=await deleteBrowserDocuments(unique);
+    if(phoneConfig&&await checkFolder())try{
+      for(const id of unique){
+        const marker=readDeletionMarkers().get(id);
+        const previous=await readPhoneRecord(id);
+        if(marker&&(!previous||!previous.deleted||newer(previous,marker)===marker&&!sameRevision(previous,marker)))await writePhoneRecord(marker)
+      }
+    }catch(error){failedFolder(error)}
+    return outcome
+  })
 }

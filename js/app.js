@@ -12,7 +12,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.29';
+const APP_VERSION='0.1.30';
 const syncAppViewport=installAppViewport();
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeContent'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
@@ -123,7 +123,7 @@ function saveDocumentSnapshot(doc){
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
     applyPendingUpdate();return true
-  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message(phoneFolderStatus().supported?'Document niet in de telefoonmap bewaard. Ga terug naar Documenten en verbind de map opnieuw.':'Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
+  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
   if(!state.activeId)return Promise.resolve(false);
@@ -200,19 +200,19 @@ $('selectAllDocuments').onclick=()=>selectAll('document');
 $('selectAllPages').onclick=()=>selectAll('page');
 $('deselectAllDocuments').onclick=()=>deselectAll('document');
 $('deselectAllPages').onclick=()=>deselectAll('page');
-function folderRequired(){const status=phoneFolderStatus();return status.supported&&!status.ready}
+function folderRequired(){return phoneFolderStatus().needsImport}
 function renderPhoneFolder(){
-  const status=phoneFolderStatus();
-  const needs=status.supported&&!status.ready&&!storageLoading;
-  $('phoneFolderSetup').hidden=storageLoading||status.supported&&status.ready;
-  $('phoneFolderTitle').textContent=!status.supported?'Documentmap niet ondersteund':status.linked?'Documentmap opnieuw verbinden':'Documentmap instellen';
-  $('phoneFolderText').textContent=!status.supported?'Deze browser kan geen bestanden buiten de browseropslag bewaren. Gebruik een recente versie van Chrome op Android.':status.linked?'Geef toegang tot je bestaande map. Je bestanden blijven op je toestel.':'Kies Documenten en geef toegang. Sumpel Scanner maakt automatisch zijn eigen map. Heb je al een Sumpel Scanner-map? Kies diezelfde map.';
-  if(status.error&&status.supported)$('phoneFolderText').textContent+=' '+status.error;
-  $('connectPhoneFolder').hidden=!status.supported;
-  $('connectPhoneFolder').textContent=status.linked?'Map verbinden':'Documentmap instellen';
+  const status=phoneFolderStatus(),needs=status.needsImport;
+  $('phoneFolderSetup').hidden=storageLoading||!needs;
+  $('phoneFolderTitle').textContent='Documenten eenmalig overnemen';
+  $('phoneFolderText').textContent='Verbind je bestaande map nog één keer. Je scans worden lokaal in de app bewaard. Daarna hoef je de map niet meer te verbinden om je documenten te gebruiken.';
+  if(status.error&&needs)$('phoneFolderText').textContent+=' '+status.error;
+  $('connectPhoneFolder').hidden=!needs;
+  $('connectPhoneFolder').textContent='Documenten overnemen';
   $('phoneFolderSettings').hidden=!status.supported;
-  $('phoneFolderStatus').textContent=status.ready?'Op dit toestel: '+status.name+(status.error?' · '+status.error:''):status.linked?'Niet verbonden':'Nog niet ingesteld';
-  $('choosePhoneFolder').hidden=status.ready||!status.linked;
+  $('phoneFolderStatus').textContent='Je documenten worden lokaal bewaard. '+(status.ready?'Reservekopie: '+status.name:status.linked?'Reservekopie niet verbonden.':'Optionele reservekopie nog niet ingesteld.')+(status.error?' '+status.error:'');
+  $('syncPhoneFolder').textContent=status.linked?'Reservekopie bijwerken':'Reservekopie koppelen';
+  $('choosePhoneFolder').hidden=!status.linked;
   $('newDocument').disabled=storageLoading||needs;
 }
 function chooseFolder(choose=false){
@@ -229,6 +229,7 @@ function chooseFolder(choose=false){
   })
 }
 $('connectPhoneFolder').onclick=()=>chooseFolder();
+$('syncPhoneFolder').onclick=()=>chooseFolder();
 $('choosePhoneFolder').onclick=()=>chooseFolder(true);
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
@@ -270,7 +271,7 @@ function openDocument(doc){
   invalidatePdf();state.exportPages=[];state.exportDocuments=[];show('home')
 }
 function openSavedDocument(id){
-  if(folderRequired()){message('Verbind eerst je documentmap.');return}
+  if(folderRequired()){message('Neem je bestaande documenten eerst eenmalig over.');return}
   requestStorageProtection();
   return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
 }
@@ -842,7 +843,7 @@ if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventLis
   if(previousController){updatePending=true;applyPendingUpdate()}
   previousController=!!navigator.serviceWorker.controller
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&!folderRequired()&&(phoneFolderStatus().linked||!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&!folderRequired()&&(phoneFolderStatus().ready||!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){

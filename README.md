@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.29
+# Sumpel Scanner — versie 0.1.30
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -593,3 +593,24 @@ npm-pakketten geïnstalleerd te worden.
 - Camera, crop en verbetering blijven binnen de werkelijke beschikbare hoogte.
 - OCR-assets, opgeslagen scans, documentmap en manifest-identiteit zijn niet
   gewijzigd.
+
+
+## Wijzigingen 0.1.30 — zonder verplichte mapverbinding
+
+- De aanpak van 0.1.26–29 is aangepast: IndexedDB en de vaste lokale
+  herstelopslag zijn opnieuw de primaire, lokaal beschikbare documentbibliotheek.
+  Geen maptoestemming nodig bij normaal opstarten, scannen, bewerken of exporteren.
+- Een bestaande externe-only documentmap wordt eenmalig ingelezen, inclusief
+  volledige originele foto’s en eventuele openstaande schrijfacties.
+  Als Android de machtiging heeft ingetrokken, kan daarvoor één laatste
+  verbinding via de systeemdialoog nodig zijn. De bestanden blijven in de map staan.
+- De telefoonmap is daarna een optionele reservekopie. Via Instellingen kan de
+  gebruiker de reservekopie bijwerken of een bestaande map terugkoppelen.
+  Wanneer de toestemming aanwezig is, worden nieuwere revisies en verwijderingen
+  automatisch verwerkt. Een mislukte externe schrijfactie blokkeert geen lokale
+  bewaring meer. Het handmatig verwijderen van een reservekopiebestand verwijdert
+  het lokale document niet; bij volgende synchronisatie wordt het opnieuw gekopieerd.
+- Wis geen sitegegevens en verwijder de app niet om een update op te halen.
+  Browseropslag is niet beschermd tegen expliciet wissen van sitegegevens.
+  Een niet bijgewerkte externe reservekopie kan achterlopen, ook bij verwijderingen.
+- Geen wijziging in bestandsformaat, IndexedDB-naam, manifest-identiteit, OCR of camera.
