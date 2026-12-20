@@ -19,12 +19,15 @@ test('PWA manifest requests standalone without browser title bar or immersive fu
     assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
     assert.ok(sw.includes(icon.src));
   }
-  assert.ok(sw.includes('icons/icoon.svg?v='+pkg.version));
-  assert.ok(html.includes('src="icons/icoon.svg?v='+pkg.version+'"'));
-  assert.match(html,/<div class="brand-mark" id="brandMark"><img src="icons\/icoon.svg\?v=[^"]+"/);
-  assert.match(html,/<img src="icons\/icoon.svg\?v=[^"]+" alt="" width="32" height="32">/);
-  assert.match(html,/\.brand-mark\{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;/);
-  assert.match(html,/\.brand-mark img\{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain\}/);
+  assert.ok(sw.includes('icons/icoon_transp.webp?v='+pkg.version));
+  assert.ok(html.includes('src="icons/icoon_transp.webp?v='+pkg.version+'"'));
+  assert.match(html,/<div class="brand-mark" id="brandMark"><img src="icons\/icoon_transp\.webp\?v=[^"]+"/);
+  assert.match(html,/<img src="icons\/icoon_transp\.webp\?v=[^"]+" alt="" width="36" height="36">/);
+  assert.match(html,/\.brand-mark\{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;background:transparent\}/);
+  assert.match(html,/\.brand-mark img\{display:block;width:36px;height:36px;flex:0 0 36px;object-fit:contain\}/);
+  const brand=await readFile(new URL('icons/icoon_transp.webp',root));
+  assert.equal(brand.toString('ascii',0,4),'RIFF');assert.equal(brand.toString('ascii',8,12),'WEBP');
+  assert.equal(brand.toString('ascii',12,16),'VP8X');assert.ok(brand[20]&0x10,'header icon keeps its alpha channel');
   assert.match(html,/<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"\/><\/symbol>/);
   assert.ok(!html.includes('id="renameDialog"'));
   assert.ok(!html.includes('id="clearDocument"'));
@@ -68,4 +71,14 @@ test('Service worker activation removes only older app-shell caches, not unrelat
   vm.runInNewContext(sw,context);
   let completion;events.activate({waitUntil:p=>{completion=p}});await completion;
   assert.deepEqual(removed,['sumpel-scan-v0.1.18','sumpel-scan-v0.1.19']);assert.equal(claimed,true)
+});
+
+test('Page grip is in the leftmost dedicated grid column, PDF includes all three letters and selected check is centered',async()=>{
+  const html=await read('index.html'),css=await read('css/styles.css');
+  assert.match(css,/\.page-drag-handle\{grid-column:1;grid-row:1;align-self:stretch/);
+  assert.match(css,/\.page-sortable \.page-thumb-button\{grid-column:2;grid-row:1\}/);
+  assert.match(css,/\.page-sortable \.page-info\{grid-column:3;grid-row:1\}/);
+  assert.match(css,/\.selection-check\{display:grid;place-items:center;[^}]*padding:0;/);
+  assert.match(css,/\.selection-check svg\{display:block;width:20px;height:20px;/);
+  assert.match(html,/<symbol id="i-pdf"[^>]*>[\s\S]*?<text[^>]*>PDF<\/text><\/symbol>/);
 });

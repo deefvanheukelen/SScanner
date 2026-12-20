@@ -11,7 +11,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.20';
+const APP_VERSION='0.1.21';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -121,7 +121,8 @@ function syncSelection(kind){
   $(kind+'SelectionTools').hidden=!mode;
   $(kind+'BulkActions').hidden=!mode;
   $(kind+'Actions').hidden=mode;
-  $('selectAll'+suffix).textContent=selected.size===items.length?'Alles deselecteren':'Alles selecteren';
+  $('selectAll'+suffix).hidden=!mode||selected.size>=items.length;
+  $('deselectAll'+suffix).hidden=!mode||selected.size===0;
   $('delete'+suffix).disabled=!selected.size;
   if(docs)$('exportDocuments').disabled=!items.some(d=>selected.has(d.id)&&d.pageCount>0);
   else $('exportButton').hidden=mode||items.length<2;
@@ -130,7 +131,7 @@ function syncSelection(kind){
     const checked=selected.has(card.selectionKey);
     if(checked)card.classList.add('is-selected');else card.classList.remove('is-selected');
     card.selectionButton.setAttribute('aria-pressed',String(checked));
-    card.selectionButton.textContent=checked?'✓':'';
+    card.selectionButton.replaceChildren(...(checked?[icon('check')]:[]));
     const label=(checked?'Deselecteer ':'Selecteer ')+card.selectionLabel;
     card.selectionButton.setAttribute('aria-label',label);
     for(const target of card.selectionTargets){target.setAttribute('aria-label',label);target.setAttribute('aria-pressed',String(checked))}
@@ -150,8 +151,12 @@ function toggleSelection(kind,key){
 function selectAll(kind){
   if(working)return;
   const docs=kind==='document',set=docs?selectedDocuments:selectedPages,items=docs?state.documents:state.pages;
-  if(set.size===items.length)set.clear();else for(const item of items)set.add(docs?item.id:item);
+  for(const item of items)set.add(docs?item.id:item);
   syncSelection(kind)
+}
+function deselectAll(kind){
+  if(working)return;
+  (kind==='document'?selectedDocuments:selectedPages).clear();syncSelection(kind)
 }
 function selectableCard(card,kind,key,label,thumb,open){
   card.classList.add('selectable-card');
@@ -166,6 +171,8 @@ $('selectDocuments').onclick=()=>selectMode('document',!documentSelectionMode);
 $('selectPages').onclick=()=>selectMode('page',!pageSelectionMode);
 $('selectAllDocuments').onclick=()=>selectAll('document');
 $('selectAllPages').onclick=()=>selectAll('page');
+$('deselectAllDocuments').onclick=()=>deselectAll('document');
+$('deselectAllPages').onclick=()=>deselectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);

@@ -80,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.20');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.21');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -114,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.20');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.21');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -443,7 +443,7 @@ test('Page tiles multi-select and delete, cancelling leaves all pages intact, an
   assert.equal(b.writes.length,writes+1);assert.deepEqual(b.writes.at(-1).pages.map(p=>p.id),['0','2','4']);
   const reopened=await boot(browser(null,null,b.data));assert.equal(reopened.nodes.get('pageList').children.length,3);
   n.get('selectPages').onclick();n.get('selectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'3 geselecteerd');
-  n.get('selectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'0 geselecteerd');
+  n.get('deselectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'0 geselecteerd');
   n.get('backButton').onclick();assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageActions').hidden,false);
 });
 function recipePages(count){
@@ -569,4 +569,25 @@ test('System Back follows the camera -> crop -> improve path in reverse for a ne
   await b.history.back();assert.equal(n.get('cameraScreen').hidden,false);
   await b.history.back();assert.equal(n.get('homeScreen').hidden,false);
   await b.history.back();assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentList').children.length,0);
+});
+
+test('Both document and page selection expose separate select/deselect-all buttons for a partial selection and use a vector check',async()=>{
+  const b=await boot(browser(null,null,libraryOf([{name:'Een',count:3},{name:'Twee',count:2},{name:'Drie',count:1}])),{open:false}),n=b.nodes;
+  function verify(kind,list){
+    const select=n.get('select'+kind),all=n.get('selectAll'+kind),none=n.get('deselectAll'+kind);
+    const count=n.get(kind==='Pages'?'pageCount':'documentCount');
+    select.onclick();assert.equal(all.hidden,false);assert.equal(none.hidden,true);
+    list.children[0].children[0].listeners.click();
+    assert.equal(all.hidden,false);assert.equal(none.hidden,false);assert.equal(count.textContent,'1 geselecteerd');
+    const check=list.children[0].children[2];
+    assert.equal(check['aria-pressed'],'true');assert.equal(check.children.length,1);assert.equal(check.children[0].children[0].href,'#i-check');
+    list.children[1].children[0].listeners.click();assert.equal(all.hidden,false);assert.equal(none.hidden,false);
+    none.onclick();assert.equal(count.textContent,'0 geselecteerd');assert.equal(check.children.length,0);assert.equal(none.hidden,true);
+    all.onclick();assert.equal(count.textContent,'3 geselecteerd');assert.equal(all.hidden,true);assert.equal(none.hidden,false);
+    none.onclick();assert.equal(count.textContent,'0 geselecteerd');assert.equal(all.hidden,false);assert.equal(none.hidden,true);
+    select.onclick();assert.equal(all.hidden,true);assert.equal(none.hidden,true)
+  }
+  verify('Documents',n.get('documentList'));
+  await n.get('documentList').children[0].children[0].listeners.click();
+  verify('Pages',n.get('pageList'))
 });

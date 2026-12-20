@@ -10,14 +10,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.20">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.20">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.20">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.21">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.21">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.21">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
 :root{--blue:#176ac4;--blue-deep:#0c55a4;--blue-pale:#eaf3ff;--ink:#172b40;--muted:#64758a;--line:#d7e1eb;--surface:#fff;--background:#f3f6fa;--red:#b52235;--green:#42e29b;--radius:14px;--shadow:0 3px 14px #143a6010;--header:64px;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--background);font-size:16px;line-height:1.45;color-scheme:light}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;overscroll-behavior:none}body{min-height:100dvh;display:flex;flex-direction:column}button,input,select{font:inherit}button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:disabled{opacity:.42;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #78b9ff;outline-offset:3px}input,select{min-width:0;width:100%;padding:12px 14px;background:white;border:1px solid #aebfd0;border-radius:10px;font-size:17px;color:var(--ink);min-height:50px}label{font-weight:600;display:block;margin-bottom:7px}h1,h2,h3,p{margin:0}h1{font-size:24px;line-height:1.2;font-weight:600}h2{font-size:22px;line-height:1.25;font-weight:600}h3{font-size:18px;font-weight:600}p{color:var(--muted)}[hidden]{display:none!important}.sprite{position:absolute;width:0;height:0;overflow:hidden}svg:not(.sprite){width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.topbar{background:var(--blue);color:#fff;display:flex;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));min-height:calc(var(--header) + env(safe-area-inset-top));position:sticky;top:0;z-index:5;box-shadow:0 2px 6px #123b6020}.topbar h1{flex:1}.brand-mark{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;overflow:hidden}.brand-mark img{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain}.icon-button{width:46px;height:46px;border:0;border-radius:10px;color:inherit;background:transparent;display:grid;place-items:center}.icon-button:not(:disabled):active{background:#ffffff25}.icon-button svg{width:28px;height:28px}.icon-button.dark{color:var(--blue)}main{flex:1;display:flex;flex-direction:column;min-height:0}.screen{flex:1;display:flex;flex-direction:column;min-height:calc(100dvh - var(--header) - env(safe-area-inset-top))}.content{width:100%;max-width:760px;margin:0 auto;padding:24px 18px;flex:1}.doc-heading{margin-bottom:26px}.section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px}.count{font-size:14px;color:var(--muted);white-space:nowrap}.empty-state{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:36px 22px;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:var(--shadow)}.empty-icon{width:82px;height:82px;border-radius:24px;background:var(--blue-pale);color:var(--blue);display:grid;place-items:center;flex-shrink:0;margin-bottom:18px}.empty-icon svg{width:48px;height:48px;stroke-width:1.5}.empty-state h2{font-size:20px;margin-bottom:8px}.empty-state p{max-width:270px}.bottom-bar{position:sticky;bottom:0;z-index:4;background:var(--surface);border-top:1px solid var(--line);padding:12px max(14px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));box-shadow:0 -4px 16px #163a5810;display:grid;gap:10px}.home-actions{grid-template-columns:1fr 1fr}.home-actions .large{grid-column:1/-1}.two-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.button{border:1.5px solid transparent;border-radius:12px;min-height:54px;padding:11px 12px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;font-size:16px;line-height:1.2;font-weight:600;transition:background .12s,transform .12s}.button:not(:disabled):active{transform:scale(.98)}.button svg{width:22px;height:22px}.button.primary{color:white;background:var(--blue);border-color:var(--blue)}.button.primary:not(:disabled):active{background:var(--blue-deep)}.button.secondary{color:var(--blue-deep);background:white;border-color:#95b9df}.button.secondary:not(:disabled):active{background:var(--blue-pale)}.button.large{font-size:21px;min-height:65px}.button.large svg{width:28px;height:28px}.button.danger{color:var(--red);background:#fff;border-color:#df9aa3}.button.danger.solid{background:var(--red);color:white;border-color:var(--red)}.full{width:100%}.page-list{display:grid;gap:12px}.page-card{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;align-items:center;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow)}.page-thumb{width:90px;height:116px;object-fit:contain;background:#e8edf2;border-radius:7px;border:1px solid #dfe5ec;display:block}.page-info{min-width:0}.page-info h3{margin-bottom:4px}.page-info p{font-size:14px}.page-buttons{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.page-buttons button{width:42px;height:42px;background:#eef5fd;color:var(--blue-deep);border:0;border-radius:8px;display:grid;place-items:center}.page-buttons button svg{width:21px;height:21px}.page-buttons .delete{color:var(--red);background:#fff0f1}.page-buttons button:disabled{opacity:.32}.notice{margin-top:16px;border:1px solid #ebc78a;padding:12px;border-radius:10px;background:#fff8e9;color:#76501a;font-size:14px}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;overscroll-behavior:none}body{min-height:100dvh;display:flex;flex-direction:column}button,input,select{font:inherit}button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:disabled{opacity:.42;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #78b9ff;outline-offset:3px}input,select{min-width:0;width:100%;padding:12px 14px;background:white;border:1px solid #aebfd0;border-radius:10px;font-size:17px;color:var(--ink);min-height:50px}label{font-weight:600;display:block;margin-bottom:7px}h1,h2,h3,p{margin:0}h1{font-size:24px;line-height:1.2;font-weight:600}h2{font-size:22px;line-height:1.25;font-weight:600}h3{font-size:18px;font-weight:600}p{color:var(--muted)}[hidden]{display:none!important}.sprite{position:absolute;width:0;height:0;overflow:hidden}svg:not(.sprite){width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.topbar{background:var(--blue);color:#fff;display:flex;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));min-height:calc(var(--header) + env(safe-area-inset-top));position:sticky;top:0;z-index:5;box-shadow:0 2px 6px #123b6020}.topbar h1{flex:1}.brand-mark{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;background:transparent}.brand-mark img{display:block;width:36px;height:36px;flex:0 0 36px;object-fit:contain}.icon-button{width:46px;height:46px;border:0;border-radius:10px;color:inherit;background:transparent;display:grid;place-items:center}.icon-button:not(:disabled):active{background:#ffffff25}.icon-button svg{width:28px;height:28px}.icon-button.dark{color:var(--blue)}main{flex:1;display:flex;flex-direction:column;min-height:0}.screen{flex:1;display:flex;flex-direction:column;min-height:calc(100dvh - var(--header) - env(safe-area-inset-top))}.content{width:100%;max-width:760px;margin:0 auto;padding:24px 18px;flex:1}.doc-heading{margin-bottom:26px}.section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px}.count{font-size:14px;color:var(--muted);white-space:nowrap}.empty-state{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:36px 22px;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:var(--shadow)}.empty-icon{width:82px;height:82px;border-radius:24px;background:var(--blue-pale);color:var(--blue);display:grid;place-items:center;flex-shrink:0;margin-bottom:18px}.empty-icon svg{width:48px;height:48px;stroke-width:1.5}.empty-state h2{font-size:20px;margin-bottom:8px}.empty-state p{max-width:270px}.bottom-bar{position:sticky;bottom:0;z-index:4;background:var(--surface);border-top:1px solid var(--line);padding:12px max(14px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));box-shadow:0 -4px 16px #163a5810;display:grid;gap:10px}.home-actions{grid-template-columns:1fr 1fr}.home-actions .large{grid-column:1/-1}.two-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.button{border:1.5px solid transparent;border-radius:12px;min-height:54px;padding:11px 12px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;font-size:16px;line-height:1.2;font-weight:600;transition:background .12s,transform .12s}.button:not(:disabled):active{transform:scale(.98)}.button svg{width:22px;height:22px}.button.primary{color:white;background:var(--blue);border-color:var(--blue)}.button.primary:not(:disabled):active{background:var(--blue-deep)}.button.secondary{color:var(--blue-deep);background:white;border-color:#95b9df}.button.secondary:not(:disabled):active{background:var(--blue-pale)}.button.large{font-size:21px;min-height:65px}.button.large svg{width:28px;height:28px}.button.danger{color:var(--red);background:#fff;border-color:#df9aa3}.button.danger.solid{background:var(--red);color:white;border-color:var(--red)}.full{width:100%}.page-list{display:grid;gap:12px}.page-card{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;align-items:center;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow)}.page-thumb{width:90px;height:116px;object-fit:contain;background:#e8edf2;border-radius:7px;border:1px solid #dfe5ec;display:block}.page-info{min-width:0}.page-info h3{margin-bottom:4px}.page-info p{font-size:14px}.page-buttons{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.page-buttons button{width:42px;height:42px;background:#eef5fd;color:var(--blue-deep);border:0;border-radius:8px;display:grid;place-items:center}.page-buttons button svg{width:21px;height:21px}.page-buttons .delete{color:var(--red);background:#fff0f1}.page-buttons button:disabled{opacity:.32}.notice{margin-top:16px;border:1px solid #ebc78a;padding:12px;border-radius:10px;background:#fff8e9;color:#76501a;font-size:14px}
 /* Camera: video and overlay occupy exactly the same contained rectangle. */
 .camera-screen{background:#101820;color:white;height:calc(100dvh - var(--header) - env(safe-area-inset-top));min-height:0;overflow:hidden}.camera-top{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;gap:10px;min-height:52px;background:#17232f}.camera-top span{font-size:14px}.camera-small{background:#344757;color:white;padding:5px;min-height:38px;min-width:42px}.camera-small[aria-pressed=true]{background:var(--blue)}.camera-stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;overflow:hidden}.camera-frame{position:relative;width:100%;height:100%;display:grid;place-items:center}.camera-frame video,.camera-frame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.camera-frame canvas{pointer-events:none}.camera-bottom{background:#17232f;padding:12px 14px calc(13px + env(safe-area-inset-bottom));display:grid;gap:11px}.mode-control{display:flex;justify-content:center;border:1px solid #73879b;border-radius:30px;padding:3px;max-width:340px;width:100%;margin:auto}.mode-control button{border:0;border-radius:24px;padding:9px 14px;flex:1;color:#e3eaf1;background:transparent;font-size:15px}.mode-control button[aria-pressed=true]{background:var(--blue);color:white;font-weight:600}.capture-row{display:flex;align-items:center;justify-content:space-around;max-width:420px;width:100%;margin:auto}.shutter{display:grid;place-items:center;width:76px;height:76px;border:3px solid white;border-radius:100%;background:transparent;padding:5px}.shutter span{display:block;width:100%;height:100%;border-radius:50%;background:white}.shutter:not(:disabled):active span{background:#c5dfff}.camera-side{width:76px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;border:0;background:transparent;color:white}.camera-side svg{width:26px;height:26px}.camera-tip{font-size:13px;text-align:center;color:#cad5e0}.camera-error{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:20px;background:#17232f}.camera-error>svg{width:42px;height:42px}.camera-error p{color:#e8eef5;max-width:420px}.camera-error .button{width:min(100%,360px)}
 /* Image-editing screens. */
@@ -76,6 +76,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .page-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:248px}
 .page-buttons button{width:100%;height:40px;min-width:0;padding:0}
 .page-buttons .pdf-action{background:#eff5d9;color:#527a16}
+.page-buttons .pdf-action svg{width:24px;height:24px}
 @media(max-width:350px){.page-card{gap:7px;padding:8px}.page-buttons{gap:3px}.page-buttons button{height:38px}.page-buttons button svg{width:18px;height:18px}.home-actions .large{font-size:16px}.page-thumb{height:98px}}
 
 /* Only visible while pinching (or briefly after). The label never intercepts touches. */
@@ -113,9 +114,11 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 /* Drag only from the dedicated grip. The source tile retains its grid slot
    and is replaced by a marker while the visual copy follows the finger. */
 #pageList{position:relative}
-.page-sortable{position:relative}
-.page-sortable .page-name,.page-sortable .page-info p{padding-right:38px}
-.page-drag-handle{position:absolute;top:6px;right:6px;width:40px;height:42px;border:0;border-radius:8px;background:transparent;color:var(--blue-deep);display:grid;place-items:center;touch-action:none;user-select:none;cursor:grab}
+.page-sortable{position:relative;grid-template-columns:30px clamp(56px,19%,82px) minmax(0,1fr);gap:8px}
+.page-sortable .page-thumb-button{grid-column:2;grid-row:1}
+.page-sortable .page-info{grid-column:3;grid-row:1}
+.page-drag-handle{grid-column:1;grid-row:1;align-self:stretch;width:100%;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--blue-deep);display:grid;place-items:center;touch-action:none;user-select:none;cursor:grab}
+@media(max-width:350px){.page-sortable{grid-template-columns:26px minmax(50px,18%) minmax(0,1fr);gap:6px}}
 .page-drag-handle svg{width:24px;height:24px}
 .page-drag-handle:active{background:var(--blue-pale);cursor:grabbing}
 .page-drag-placeholder{opacity:.26;border-style:dashed;border-color:var(--blue)}
@@ -127,11 +130,12 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .section-heading .page-summary{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .selection-toggle{min-height:40px;padding:7px 10px;border:1px solid var(--blue);border-radius:8px;color:var(--blue-deep);background:white;font-weight:600;white-space:nowrap;cursor:pointer}
 .selection-toggle[aria-pressed="true"]{color:white;background:var(--blue)}
-.selection-tools{display:flex;justify-content:flex-end;margin-bottom:10px}
-.selection-tools .button{min-height:42px}
+.selection-tools{display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px}
+.selection-tools .button{min-height:42px;min-width:0;padding:8px 10px;font-size:14px;white-space:normal}
 .selectable-card{grid-template-columns:clamp(62px,22%,88px) minmax(0,1fr) 32px;align-items:center;cursor:pointer;transition:background .12s,border-color .12s}
 .selectable-card.is-selected{background:#e8f2ff;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
-.selection-check{display:grid;place-items:center;width:30px;height:30px;border:2px solid #93aec8;border-radius:8px;color:white;background:white;font-size:21px;font-weight:700;cursor:pointer}
+.selection-check{display:grid;place-items:center;width:30px;height:30px;padding:0;border:2px solid #93aec8;border-radius:8px;color:white;background:white;line-height:1;cursor:pointer}
+.selection-check svg{display:block;width:20px;height:20px;stroke-width:2.5}
 .is-selected .selection-check{background:var(--blue);border-color:var(--blue)}
 .bulk-delete{color:var(--red);border-color:#e4a8ae}
 #exportGroupOptions select{width:100%;margin-bottom:6px}
@@ -169,7 +173,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon.svg?v=0.1.20" alt="" width="32" height="32"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.21" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -179,7 +183,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <div id="startupWarning" class="notice" role="alert" hidden>De app kon niet volledig starten. Herlaad deze pagina. Je opgeslagen scans worden niet gewist.<button id="startupRetry" class="button secondary full" type="button" style="margin-top:8px">Opnieuw laden</button></div>
         <button id="installHome" class="button secondary install-home full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
         <div class="section-heading"><h2>Documenten</h2><div class="page-summary"><span id="documentCount" class="count">0 documenten</span><button id="selectDocuments" class="selection-toggle" type="button" hidden>Selecteren</button></div></div>
-        <div id="documentSelectionTools" class="selection-tools" hidden><button id="selectAllDocuments" class="button secondary" type="button">Alles selecteren</button></div>
+        <div id="documentSelectionTools" class="selection-tools" hidden><button id="selectAllDocuments" class="button secondary" type="button">Alles selecteren</button><button id="deselectAllDocuments" class="button secondary" type="button" hidden>Alles deselecteren</button></div>
         <div id="documentsStorageWarning" class="notice" hidden>Lokale opslag is niet beschikbaar. Je documenten kunnen tijdelijk onzichtbaar zijn. Exporteer niet-bewaarde scans voordat je de app sluit.<button id="retryDocumentsStorage" class="button secondary full" type="button" style="margin-top:8px">Opslag opnieuw proberen</button></div>
         <p id="documentsLoading" class="notice" role="status">Documenten laden…</p>
         <div id="documentsEmpty" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p></div>
@@ -192,7 +196,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
       <div class="content home-content">
         <div class="doc-heading"><label for="documentName">Naam van het document</label><input id="documentName" maxlength="120" autocomplete="off" placeholder="Nieuw document"></div>
         <div class="section-heading"><h2>Pagina's</h2><div class="page-summary"><span id="pageCount" class="count">0 pagina's</span><button id="exportButton" class="all-pdf" hidden disabled aria-label="Alle pagina’s exporteren als PDF" title="Alle pagina’s exporteren"><svg><use href="#i-pdf"/></svg>PDF alle</button><button id="selectPages" class="selection-toggle" type="button" hidden>Selecteren</button></div></div>
-        <div id="pageSelectionTools" class="selection-tools" hidden><button id="selectAllPages" class="button secondary" type="button">Alles selecteren</button></div>
+        <div id="pageSelectionTools" class="selection-tools" hidden><button id="selectAllPages" class="button secondary" type="button">Alles selecteren</button><button id="deselectAllPages" class="button secondary" type="button" hidden>Alles deselecteren</button></div>
         <div id="emptyState" class="empty-state">
           <div class="empty-icon"><svg><use href="#i-document"/></svg></div>
           <h2>Scan je eerste pagina</h2><p>Richt je camera op een document of kies een bestaande foto.</p>
@@ -261,7 +265,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
     <p id="localStorageStatus" class="small-text" hidden></p>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.20</p>
+    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.21</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -281,7 +285,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <symbol id="i-document" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
     <symbol id="i-pages" viewBox="0 0 24 24"><rect x="7" y="6" width="13" height="15" rx="2"/><path d="M16 3H6a2 2 0 0 0-2 2v12m6-7h7m-7 4h7m-7 4h4"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m21 16-6-6L3 22"/></symbol>
-    <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 12h2a2 2 0 0 1 0 4H8v-4 7m6-7v7m0-7h3m-3 3h2"/></symbol>
+    <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Zm0 0v7h7" stroke-width="1.5"/><text x="12" y="18" font-family="Arial,sans-serif" font-weight="700" font-size="8.5" text-anchor="middle" textLength="15" lengthAdjust="spacingAndGlyphs" fill="currentColor" stroke="none">PDF</text></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h14"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -1752,7 +1756,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.20';
+const APP_VERSION='0.1.21';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -1862,7 +1866,8 @@ function syncSelection(kind){
   $(kind+'SelectionTools').hidden=!mode;
   $(kind+'BulkActions').hidden=!mode;
   $(kind+'Actions').hidden=mode;
-  $('selectAll'+suffix).textContent=selected.size===items.length?'Alles deselecteren':'Alles selecteren';
+  $('selectAll'+suffix).hidden=!mode||selected.size>=items.length;
+  $('deselectAll'+suffix).hidden=!mode||selected.size===0;
   $('delete'+suffix).disabled=!selected.size;
   if(docs)$('exportDocuments').disabled=!items.some(d=>selected.has(d.id)&&d.pageCount>0);
   else $('exportButton').hidden=mode||items.length<2;
@@ -1871,7 +1876,7 @@ function syncSelection(kind){
     const checked=selected.has(card.selectionKey);
     if(checked)card.classList.add('is-selected');else card.classList.remove('is-selected');
     card.selectionButton.setAttribute('aria-pressed',String(checked));
-    card.selectionButton.textContent=checked?'✓':'';
+    card.selectionButton.replaceChildren(...(checked?[icon('check')]:[]));
     const label=(checked?'Deselecteer ':'Selecteer ')+card.selectionLabel;
     card.selectionButton.setAttribute('aria-label',label);
     for(const target of card.selectionTargets){target.setAttribute('aria-label',label);target.setAttribute('aria-pressed',String(checked))}
@@ -1891,8 +1896,12 @@ function toggleSelection(kind,key){
 function selectAll(kind){
   if(working)return;
   const docs=kind==='document',set=docs?selectedDocuments:selectedPages,items=docs?state.documents:state.pages;
-  if(set.size===items.length)set.clear();else for(const item of items)set.add(docs?item.id:item);
+  for(const item of items)set.add(docs?item.id:item);
   syncSelection(kind)
+}
+function deselectAll(kind){
+  if(working)return;
+  (kind==='document'?selectedDocuments:selectedPages).clear();syncSelection(kind)
 }
 function selectableCard(card,kind,key,label,thumb,open){
   card.classList.add('selectable-card');
@@ -1907,6 +1916,8 @@ $('selectDocuments').onclick=()=>selectMode('document',!documentSelectionMode);
 $('selectPages').onclick=()=>selectMode('page',!pageSelectionMode);
 $('selectAllDocuments').onclick=()=>selectAll('document');
 $('selectAllPages').onclick=()=>selectAll('page');
+$('deselectAllDocuments').onclick=()=>deselectAll('document');
+$('deselectAllPages').onclick=()=>deselectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
