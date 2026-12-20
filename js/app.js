@@ -5,14 +5,13 @@ import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PRE
 import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage,storageReport} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 import {zipFiles} from './zip.js';
-import {encodeBackup,decodeBackup,validBackupRecord} from './backup.js';
 import {PageReorder} from './page-order.js';
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],exportDocuments:[],installEvent:null};
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.24';
+const APP_VERSION='0.1.25';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -69,74 +68,43 @@ async function recoverStorage({retry=false}={}){
     await saveDocument(snapshot);storedDocuments.add(id);
     if(pendingDocuments.get(id)===snapshot)pendingDocuments.delete(id)
   }
-  storageRestored();syncReserveStatus();
+  storageRestored();
   const report=storageReport();
   // Recovery is silent in the normal case: recovered documents are simply
-  // shown in the overview. Reserve management stays in Settings.
-  $('recoveryNotice').hidden=!report.missing;
-  $('recoveryNotice').textContent=report.missing?'Niet alle eerder bewaarde documenten zijn toegankelijk. De app controleert de opslag automatisch opnieuw zodra je terugkeert.':'';
+  // shown in the overview without a recovery menu.
+  $('recoveryNotice').hidden=!report.missing&&!report.cleanupPending;
+  $('recoveryNotice').textContent=report.missing?'Niet alle eerder bewaarde documenten zijn toegankelijk. Sumpel probeert ze automatisch opnieuw te laden.':report.cleanupPending?'De lokale opslag wordt verder opgeschoond zodra deze beschikbaar is.':'';
 }
-function retryStorage(automatic=false){
+// A missing database or an unfinished cleanup is retried in the foreground,
+// without asking the user to restore anything or hunting through settings.
+let storageRetryTimer=null,storageRetryDelay=5000;
+function needsStorageRetry(){const report=storageReport();return !storageAvailable||report.missing>0||report.cleanupPending}
+function canRetryStorage(){return !storageLoading&&!working&&!document.hidden&&state.screen==='documents'&&!documentSelectionMode&&
+  !$('settingsDialog').open&&!$('confirmDialog').open&&!$('renameDocumentDialog').open&&!reloading}
+function scheduleStorageRetry(){
+  clearTimeout(storageRetryTimer);
+  if(!needsStorageRetry()){storageRetryDelay=5000;return}
+  if(document.hidden)return;
+  storageRetryTimer=setTimeout(()=>{
+    if(document.hidden)return;
+    if(!canRetryStorage()){scheduleStorageRetry();return}
+    storageRetryDelay=Math.min(storageRetryDelay*3,120000);
+    retryStorage()
+  },storageRetryDelay);
+}
+function retryStorage(){
   return task('Documenten laden…',async()=>{
-    try{await recoverStorage({retry:true});if(automatic!==true&&!storageReport().missing)message('Lokale opslag is beschikbaar')}
-    catch(error){storageFailed(error);if(automatic!==true)message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
-    if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome()
-  })
-}
-$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=()=>retryStorage();
-function syncReserveStatus(){
-  const report=storageReport();
-  const n=state.documents.length;
-  const source=storageAvailable&&report.primary?'Normale opslag: beschikbaar.':'Normale opslag: niet beschikbaar.';
-  const backup=report.available?(report.complete?'Lokale reserveopslag: bijgewerkt.':'Lokale reserveopslag: onvolledig. Maak een reservebestand.'):'Lokale reserveopslag: niet beschikbaar. Maak een reservebestand.';
-  $('reserveStatus').textContent=documentCount(n)+' · '+source+' '+backup+' Locatie: '+(location.origin||'lokaal')+(location.pathname||'');
-  $('createBackup').disabled=!n;
-}
-$('checkStorage').onclick=()=>{$('settingsDialog').close();return retryStorage()};
-function chooseBackup(){
-  if(working)return;
-  if($('settingsDialog').open)$('settingsDialog').close();
-  const input=$('backupInput');input.value='';input.click()
-}
-$('restoreBackup').onclick=chooseBackup;
-$('createBackup').onclick=()=>{
-  if(working||!state.documents.length)return;
-  $('settingsDialog').close();
-  return task('Reservekopie maken…',async()=>{
-    const docs=[];
-    for(const entry of state.documents)docs.push(await loadSavedDocument(entry.id));
-    const blob=encodeBackup(docs);
-    const date=new Date(),dateName=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
-    downloadBlob(blob,'Sumpel-Scanner-reservekopie-'+dateName+'.sumpelscan');
-    message('Reservekopie klaar. Bewaar dit bestand bij je bestanden.')
-  })
-};
-$('backupInput').addEventListener('change',async ev=>{
-  const file=ev.target.files?.[0];ev.target.value='';if(!file||working)return;
-  return task('Reservekopie herstellen…',async()=>{
-    const docs=await decodeBackup(file);
-    if(!docs.length||docs.some(d=>!validBackupRecord(d)||d.deleted))throw new Error('Reservekopie is leeg of beschadigd. Bestaande documenten zijn niet gewijzigd.');
-    let restored=0,duplicates=0,failed=0;
-    for(const source of docs){
-      const existing=state.documents.find(d=>d.id===source.id);
-      if(existing)duplicates++;
-      const id=existing?(crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2)):source.id;
-      const doc={...source,id,name:existing?documentName(source)+' (hersteld)':source.name};
-      if(await saveDocumentSnapshot(doc))restored++;else failed++
-    }
+    try{await recoverStorage({retry:true})}
+    catch(error){storageFailed(error)}
     if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome();
-    syncReserveStatus();
-    message(restored+' hersteld'+(duplicates?' · '+duplicates+' als extra kopie':'')+(failed?' · '+failed+' niet lokaal bewaard':''))
+    scheduleStorageRetry()
   })
-});
+}
 let triedStorageProtection=false;
 async function requestStorageProtection(){
   if(triedStorageProtection||!navigator.storage)return;
   triedStorageProtection=true;
-  const protectedStorage=await protectStorage();
-  const status=$('localStorageStatus');
-  status.textContent=protectedStorage?'Lokale opslag is beschermd tegen automatische opruiming.':'Lokale opslag blijft afhankelijk van je browser. Wis geen websitegegevens.';
-  status.hidden=false
+  await protectStorage()
 }
 function updateDocumentSummary(doc){
   const summary=documentSummary(doc);
@@ -149,11 +117,11 @@ function saveDocumentSnapshot(doc){
   updateDocumentSummary(snapshot);pendingDocuments.set(snapshot.id,snapshot);
   const wasUnavailable=!storageAvailable;
   return saveDocument(snapshot).then(async()=>{
-    storedDocuments.add(snapshot.id);syncReserveStatus();
+    storedDocuments.add(snapshot.id);
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
     applyPendingUpdate();return true
-  }).catch(error=>{storageFailed(error);message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
+  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
   if(!state.activeId)return Promise.resolve(false);
@@ -234,7 +202,7 @@ function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
   $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0;
-  $('documentsLoading').hidden=!storageLoading;syncReserveStatus();
+  $('documentsLoading').hidden=!storageLoading;
   $('documentsStorageWarning').hidden=storageAvailable;
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
     const card=document.createElement('article');card.className='document-card';
@@ -263,7 +231,7 @@ async function loadSavedDocument(id){
 }
 function openDocument(doc){
   const pages=compatiblePages(doc.pages);
-  if(pages.length!==(doc.pages||[]).length)throw new Error('Dit document bevat onleesbare pagina’s. De originele gegevens zijn behouden. Maak een reservekopie bij Instellingen.');
+  if(pages.length!==(doc.pages||[]).length)throw new Error('Dit document bevat onleesbare pagina’s. De originele gegevens zijn behouden.');
   documentSelectionMode=false;selectedDocuments.clear();pageSelectionMode=false;selectedPages.clear();
   clearEditor();previewCache.clear();previewJobs.clear();releaseDocumentThumbs();
   state.activeId=doc.id;state.name=doc.name||'';state.pages=pages;
@@ -308,14 +276,15 @@ async function removeDocuments(ids){
   const n=docs.length,one=n===1,description=one?'Wil je “'+documentName(docs[0])+'”, inclusief '+plural(docs[0].pageCount)+', verwijderen?':'Wil je '+n+' documenten en alle bijbehorende pagina’s verwijderen?';
   if(!await confirm(one?'Document verwijderen?':'Documenten verwijderen?',description))return;
   return task('Documenten verwijderen…',async()=>{
-    const stored=docs.filter(d=>storageAvailable||storedDocuments.has(d.id)).map(d=>d.id);
-    if(stored.length){
-      try{await deleteStoredDocuments(stored)}catch(error){storageFailed(error);throw new Error('Documenten konden niet worden verwijderd.')}
-    }
+    let outcome;
+    try{outcome=await deleteStoredDocuments(docs.map(d=>d.id))}
+    catch(error){storageFailed(error);scheduleStorageRetry();throw new Error('Documenten konden niet worden verwijderd.')}
     const removed=new Set(docs.map(d=>d.id));
     for(const id of removed){pendingDocuments.delete(id);storedDocuments.delete(id)}
     state.documents=state.documents.filter(d=>!removed.has(d.id));
-    documentSelectionMode=false;selectedDocuments.clear();renderDocuments();message(one?'Document verwijderd':n+' documenten verwijderd')
+    documentSelectionMode=false;selectedDocuments.clear();renderDocuments();
+    if(!outcome.complete){$('recoveryNotice').hidden=false;$('recoveryNotice').textContent='De lokale opslag wordt verder opgeschoond zodra deze beschikbaar is.';scheduleStorageRetry()}
+    message(outcome.complete?(one?'Document verwijderd':n+' documenten verwijderd'):'Document uit het overzicht verwijderd · opslag wordt opgeschoond')
   })
 }
 $('deleteDocuments').onclick=()=>removeDocuments([...selectedDocuments]);
@@ -727,7 +696,7 @@ $('sharePdf').onclick=async()=>{
     else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();syncReserveStatus();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
@@ -767,7 +736,7 @@ if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventLis
   if(previousController){updatePending=true;applyPendingUpdate()}
   previousController=!!navigator.serviceWorker.controller
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(!document.hidden&&!storageLoading&&!working&&state.screen==='documents'&&(!state.documents.length||!storageAvailable||storageReport().missing))retryStorage(true);if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&(!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){
@@ -777,6 +746,7 @@ async function init(){
     await recoverStorage({retry:true})
   }catch(error){storageFailed(error)}
   storageLoading=false;
+  scheduleStorageRetry();
   show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
   requestStorageProtection();syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{appRegistration=reg;checkAppUpdate()}).catch(e=>console.warn('Offline cache niet beschikbaar:',e))

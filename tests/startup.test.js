@@ -80,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.24');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.25');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -114,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.24');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.25');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -519,7 +519,7 @@ test('After temporary database failure, retry merges documents already on disk a
   const idb=b.context.indexedDB;b.context.indexedDB=undefined;await boot(b,{open:false});
   assert.equal(n.get('documentsEmpty').hidden,true);assert.equal(n.get('documentsStorageWarning').hidden,false);
   n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();n.get('backButton').onclick();
-  b.context.indexedDB=idb;await n.get('retryDocumentsStorage').onclick();
+  b.context.indexedDB=idb;b.docListeners.visibilitychange();await new Promise(r=>setImmediate(r));
   assert.equal(n.get('documentsStorageWarning').hidden,true);assert.equal(n.get('documentCount').textContent,'2 documenten');
   assert.equal(b.data.get('document:d0').name,'Reeds opgeslagen');
   const reload=await boot(browser(null,null,b.data),{open:false});assert.equal(reload.nodes.get('documentCount').textContent,'2 documenten');
@@ -530,7 +530,7 @@ test('Persistent local storage is requested once and never deletes stored docume
   await boot(b,{open:false});const n=b.nodes;
   await n.get('documentList').children[0].children[0].listeners.click();await new Promise(resolve=>setImmediate(resolve));
   n.get('backButton').onclick();n.get('menuButton').onclick();assert.equal(calls,1);
-  assert.match(n.get('localStorageStatus').textContent,/Wis geen websitegegevens/);
+  assert.equal(n.has('localStorageStatus'),false);
   assert.equal(b.data.get('document:d0').pages.length,1);
 });
 test('System Back leaves the saved-page editor for its pages, then the document library, without closing the app',async()=>{
@@ -604,6 +604,7 @@ function attachReserve(b,files=new Map(),{failWrite=false}={}){
           return {async write(data){if(failWrite)throw Error('Disk full');next=data},async close(){files.set(name,next)},async abort(){}}
         }}
     },
+    async removeEntry(name){if(!files.has(name))throw Object.assign(new Error('Missing'),{name:'NotFoundError'});files.delete(name)},
     async *entries(){for(const name of files.keys())yield [name,await this.getFileHandle(name)]}
   };
   b.context.navigator.storage={persisted:async()=>true,getDirectory:async()=>({getDirectoryHandle:async(name)=>{
@@ -614,7 +615,7 @@ function attachReserve(b,files=new Map(),{failWrite=false}={}){
 test('An upgrade seeds a separate reserve and a completely erased IndexedDB is rebuilt losslessly from it',async()=>{
   const db=libraryOf([{name:'Facturen',count:3},{name:'Notities',count:2}]),original=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db),files=attachReserve(b);await boot(b,{open:false});
-  assert.equal(files.size,2);assert.match(b.nodes.get('reserveStatus').textContent,/bijgewerkt/);
+  assert.equal(files.size,2);assert.equal(b.nodes.has('reserveStatus'),false);
   const empty=new Map(),next=browser(null,null,empty);attachReserve(next,files);await boot(next,{open:false});
   assert.equal(next.nodes.get('documentCount').textContent,'2 documenten');
   assert.equal(next.nodes.get('recoveryNotice').hidden,true);
@@ -646,17 +647,14 @@ test('Reserve remains usable when IndexedDB fails, and new edits recover when In
   const next=browser(null,null,new Map());attachReserve(next,files);await boot(next,{open:false});
   assert.equal(next.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Nieuw');
 });
-test('Portable backup exports genuine original bytes and restores on a clean storage location without overwriting existing documents',async()=>{
-  const b=browser(null,null,libraryOf([{name:'Mijn scans',count:2}]));
-  const generated=[];b.context.URL=class extends URL{static createObjectURL(blob){if(blob.type==='application/x-sumpel-scanner-backup')generated.push(blob);return URL.createObjectURL(blob)}};
-  await boot(b,{open:false});await b.nodes.get('createBackup').onclick();assert.equal(generated.length,1);
-  const destination=browser();await boot(destination,{open:false});const n=destination.nodes;
-  await n.get('backupInput').listeners.change({target:{files:[generated[0]],value:''}});
-  assert.equal(n.get('documentCount').textContent,'1 document');
-  const doc=destination.data.get('document:d0');
-  assert.equal(await doc.pages[0].source.text(),await b.data.get('document:d0').pages[0].source.text());
-  await n.get('backupInput').listeners.change({target:{files:[generated[0]],value:''}});
-  assert.equal(n.get('documentCount').textContent,'2 documenten');assert.deepEqual(destination.data.get('document:d0'),doc)
+test('The settings and empty overview have no manual backup or storage controls',async()=>{
+  const b=await boot(browser(),{open:false});
+  b.nodes.get('menuButton').onclick();
+  for(const id of ['reserveStatus','checkStorage','createBackup','restoreBackup','backupInput','localStorageStatus','retryDocumentsStorage','retryPageStorage']){
+    assert.equal(b.nodes.has(id),false,id);
+  }
+  assert.equal(b.nodes.get('settingsDialog').open,true);
+  assert.equal(b.nodes.get('documentsEmpty').hidden,false);
 });
 
 test('A transient database open error is retried silently during startup, without manual recovery',async()=>{
@@ -700,7 +698,7 @@ function attachCacheReserve(b,files=new Map()){
   b.context.caches={open:async name=>{
     assert.equal(name,'sumpel-scanner-reserve-v1');
     return {match:async key=>files.get(typeof key==='string'?key:key.url)?.clone(),
-      put:async(key,response)=>files.set(key,response.clone()),keys:async()=>[...files.keys()].map(url=>({url}))}
+      put:async(key,response)=>files.set(key,response.clone()),delete:async key=>files.delete(key),keys:async()=>[...files.keys()].map(url=>({url}))}
   }};
   return files
 }
@@ -729,4 +727,62 @@ test('A new service worker update waits until editing has ended and reloads with
   handlers.controllerchange();assert.equal(reloads,0);
   b.nodes.get('backButton').onclick();assert.equal(reloads,1);
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
+});
+
+test('A v0.1.24 two-page document is visible immediately in the v0.1.25 overview and opens with original page bytes',async()=>{
+  const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
+  const before=structuredClone(db.get('document:d0'));
+  const b=browser(null,null,db);
+  b.savedSettings['sumpel-scanner-document-ids']='["d0"]';
+  await boot(b,{open:false});
+  assert.equal(b.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(b.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,before.name);
+  await b.nodes.get('documentList').children[0].children[0].listeners.click();
+  assert.equal(b.nodes.get('pageList').children.length,2);
+  assert.deepEqual(db.get('document:d0'),before);
+  for(let i=0;i<2;i++)assert.equal(await db.get('document:d0').pages[i].source.text(),await before.pages[i].source.text())
+});
+
+test('Deletion erases document data and thumbnails from IndexedDB, OPFS and Cache Storage and cannot be undone by stale copies',async()=>{
+  const {encodeBackup,decodeBackup}=await import('../js/backup.js');
+  const db=libraryOf([{name:'Te verwijderen',count:2},{name:'Behouden',count:1}]);
+  const stale=structuredClone(db.get('document:d0'));
+  const survivor=structuredClone(db.get('document:d1'));
+  const b=browser(null,null,db),files=attachReserve(b),cached=attachCacheReserve(b);
+  await boot(b,{open:false});
+  const key='https://scanner.example/.__sumpel_scanner_reserve_v1__/doc-d0.sscan';
+  cached.set(key,new b.context.Response(encodeBackup([stale])));
+  const tile=b.nodes.get('documentList').children.find(card=>card.children[1].children[0].children[0].textContent==='Te verwijderen');
+  const deleting=tile.children[1].children[1].children[2].listeners.click();
+  b.nodes.get('confirmYes').onclick();await deleting;
+  assert.equal(db.has('document:d0'),false);
+  assert.equal(db.get('documents-index').some(x=>x.id==='d0'),false);
+  for(const marker of [db.get('deleted-documents').find(x=>x.id==='d0'),
+    ...(await decodeBackup(files.get('doc-d0.sscan'))),...(await decodeBackup(await cached.get(key).blob()))]){
+    assert.deepEqual(Object.keys(marker).sort(),['deleted','id','updatedAt']);
+    assert.equal(marker.deleted,true)
+  }
+  // Another store may still return a newer stale file after being unavailable.
+  // Even an anomalous later timestamp cannot override deliberate deletion.
+  cached.set(key,new b.context.Response(encodeBackup([{...stale,updatedAt:Date.now()+1000000}])));
+  const next=browser(null,null,new Map());attachReserve(next,files);attachCacheReserve(next,cached);
+  await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(next.data.has('document:d0'),false);
+  assert.equal((await decodeBackup(await cached.get(key).blob()))[0].deleted,true);
+  assert.equal(await next.data.get('document:d1').pages[0].source.text(),await survivor.pages[0].source.text())
+});
+
+test('A stale backup is physically removed from OPFS if overwriting its marker fails',async()=>{
+  const {encodeBackup}=await import('../js/backup.js');
+  const db=libraryOf([{name:'Te wissen',count:2}]);
+  const files=new Map([['doc-d0.sscan',encodeBackup([db.get('document:d0')])]]);
+  const b=browser(null,null,db);attachReserve(b,files,{failWrite:true});
+  await boot(b,{open:false});
+  const deleting=b.nodes.get('documentList').children[0].children[1].children[1].children[2].listeners.click();
+  b.nodes.get('confirmYes').onclick();await deleting;
+  assert.equal(db.has('document:d0'),false);
+  assert.equal(files.has('doc-d0.sscan'),false);
+  const next=browser(null,null,db);attachReserve(next,files,{failWrite:true});
+  await boot(next,{open:false});assert.equal(next.nodes.get('documentCount').textContent,'0 documenten')
 });

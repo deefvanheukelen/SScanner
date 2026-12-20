@@ -105,7 +105,8 @@ async function reserveCache(){
 }
 function latestRecord(a,b){
   if(!a)return b;if(!b)return a;
-  return b.updatedAt>a.updatedAt||b.updatedAt===a.updatedAt&&b.deleted&&!a.deleted?b:a
+  if(Boolean(a.deleted)!==Boolean(b.deleted))return b.deleted?b:a;
+  return b.updatedAt>a.updatedAt?b:a
 }
 async function decodeCacheResponse(response,id){
   const list=await decodeBackup(await response.blob());
@@ -131,6 +132,50 @@ export async function writeMirror(doc){
   if(fileSaved)return true;
   if(fileError)throw fileError;
   return false
+}
+// A deletion must purge the payload from BOTH possible stores, not just
+// whichever store is writable today. Leave only a tiny ID/timestamp marker
+// in place of each existing copy, or remove that copy if replacement fails.
+export async function eraseMirrors(record){
+  const marker={id:record.id,deleted:true,updatedAt:record.updatedAt};
+  let complete=true,durable=false,dir;
+  try{
+    dir=await mirrorDirectory();
+    if(dir){
+      const name=filename(marker.id);
+      let exists=true;
+      try{await dir.getFileHandle(name)}catch(error){if(error.name==='NotFoundError')exists=false;else throw error}
+      if(exists){
+        try{
+          let previous;
+          try{previous=await readFileMirror(marker.id)}catch{}
+          if(previous?.deleted&&previous.updatedAt>=marker.updatedAt&&Object.keys(previous).every(k=>['id','deleted','updatedAt'].includes(k)))durable=true;
+          else if(await writeFileMirror(marker))durable=true;
+          else throw Error('Lokale kopie niet overschreven');
+        }catch(error){
+          try{await dir.removeEntry(name)}catch(e){if(e.name!=='NotFoundError')throw e}
+        }
+      }
+    }
+  }catch(error){complete=false}
+  try{
+    const cache=await reserveCache();
+    if(cache){
+      const key=cacheKey(marker.id),previous=await cache.match(key);
+      if(previous){
+        let old;
+        try{old=await decodeCacheResponse(previous,marker.id)}catch{}
+        if(old?.deleted&&old.updatedAt>=marker.updatedAt&&Object.keys(old).every(k=>['id','deleted','updatedAt'].includes(k)))durable=true;
+        else try{
+          await cache.put(key,new Response(encodeBackup([marker]),{headers:{'Content-Type':TYPE}}));durable=true
+        }catch(error){
+          await cache.delete(key);
+          if(await cache.match(key))throw error
+        }
+      }
+    }
+  }catch(error){complete=false}
+  return {complete,durable}
 }
 export async function readMirrors(){
   const records=new Map();let available=false,errors=0;

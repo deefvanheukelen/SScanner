@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.24
+# Sumpel Scanner — versie 0.1.25
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -73,7 +73,7 @@ cameratoegang: gebruik HTTPS via hosting.
    en versleep deze naar de gewenste positie. De lijst scrolt zo nodig mee en
    de nieuwe volgorde wordt bij het loslaten opgeslagen. Paginatitels zijn vaste labels.
 6. Tik op het groene PDF-pictogram voor een afzonderlijke pagina, of op
-   **PDF alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
+   **Alle** bij meerdere pagina’s voor het volledige document. Kies kwaliteit
    en het voorgeselecteerde formaat. Bij één formaat, zoals A4, selecteert de
    app dit automatisch; bij gemengde formaten behoudt Origineel de vorm
    van iedere pagina. Hoog verwerkt de bronfoto rechtstreeks
@@ -167,6 +167,24 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.25
+
+- Gebruikt het bijgewerkte aangeleverde PDF-pictogram als inline SVG.
+- Geen onderdeel Documenten en reservekopie in Instellingen, geen handmatige
+  herstelknoppen. Documenten worden bij het opstarten uit dezelfde lokale
+  database en automatische reserveopslag ingeladen. Tijdelijke fouten worden
+  automatisch opnieuw geprobeerd in het overzicht.
+- Verwijderen wist het document, de pagina's, previews en miniaturen uit
+  de database en beide lokale reserveopslagen. Alleen een kleine marker met
+  document-ID en tijdstip blijft behouden om onbedoeld herstel te verhinderen.
+  Als een opslag tijdelijk niet bereikbaar is wordt de opruiming herhaald.
+- Bestaande database/store, origin, manifest-identiteit en reserveformaten
+  blijven ongewijzigd. Installeer niet opnieuw, wis geen sitegegevens en
+  behoud dezelfde URL en dezelfde browser/profiel. Een export die eerder
+  door de gebruiker buiten de app is opgeslagen, wordt niet verwijderd.
+  De app kan bestanden die al buiten alle lokale opslag zijn verdwenen niet
+  terughalen; browsers laten geen gegarandeerde fysieke overschrijving toe.
 
 ## Wijzigingen 0.1.24 — automatisch documentenbehoud
 

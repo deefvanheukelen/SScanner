@@ -1,13 +1,34 @@
-import {readMirrors,readMirror,writeMirror,validBackupRecord} from './backup.js';
+import {readMirrors,readMirror,writeMirror,validBackupRecord,eraseMirrors} from './backup.js';
 // Documents are stored independently, with a small thumbnail index for fast
 // startup. Keep the existing database/store so older scans migrate atomically.
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current',DELETED='deleted-documents';
 let dbPromise,chain=Promise.resolve();
 const mirrorPreferred=new Set();
-let reserve={available:false,complete:false,recovered:0,primary:true,missing:0};
+let reserve={available:false,complete:false,recovered:0,primary:true,missing:0,cleanupPending:false};
 // Only IDs, never scan contents. Detect an unexpectedly empty or partial
 // library rather than accepting it as a new installation.
 const EXPECTED='sumpel-scanner-document-ids';
+const DELETION_MARKERS='sumpel-scanner-deleted-ids-v1';
+const knownDeleted=new Map();
+function readDeletionMarkers(){
+  try{
+    const records=JSON.parse(localStorage.getItem(DELETION_MARKERS)||'[]');
+    for(const d of Array.isArray(records)?records:[])if(validBackupRecord(d)&&d.deleted===true){
+      const record={id:d.id,deleted:true,updatedAt:d.updatedAt};
+      knownDeleted.set(d.id,newer(knownDeleted.get(d.id),record))
+    }
+  }catch{}
+  return knownDeleted
+}
+function rememberDeleted(records){
+  readDeletionMarkers();
+  for(const d of records){
+    const marker={id:d.id,deleted:true,updatedAt:d.updatedAt};
+    knownDeleted.set(d.id,newer(knownDeleted.get(d.id),marker))
+  }
+  try{localStorage.setItem(DELETION_MARKERS,JSON.stringify([...knownDeleted.values()]));return true}catch{return false}
+}
+
 function expectedIds(){try{const value=JSON.parse(localStorage.getItem(EXPECTED)||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string'):[]}catch{return []}}
 function markExpected(ids,removed=[]){try{const all=new Set([...expectedIds(),...ids]);for(const id of removed)all.delete(id);localStorage.setItem(EXPECTED,JSON.stringify([...all]))}catch{}}
 export function storageReport(){return {...reserve}}
@@ -82,7 +103,8 @@ function readPrimaryState(){
             if(pages.length||name.trim()){
               let id='legacy-current',suffix=1;
               // Never overwrite an existing migrated document.
-              while(ids.has(id))id='legacy-recovered-'+suffix++;
+              const used=new Set([...ids,...(Array.isArray(deleted)?deleted.map(d=>d.id):[]),...readDeletionMarkers().keys()]);
+              while(used.has(id))id='legacy-recovered-'+suffix++;
               const doc={id,name,pages,updatedAt:Date.now()};
               store.put(doc,PREFIX+id);index.set(id,documentSummary(doc))
             }
@@ -118,9 +140,9 @@ function primaryDocument(id){
 function savePrimary(doc){
   return transaction('readwrite',(store,finish,fail)=>{
     get(store,INDEX,index=>get(store,DELETED,deleted=>{
+      if(Array.isArray(deleted)&&deleted.some(d=>d.id===doc.id)){fail(Error('Dit document is verwijderd.'));return}
       const list=(Array.isArray(index)?index:[]).filter(item=>item.id!==doc.id);
       list.push(documentSummary(doc));store.put(doc,PREFIX+doc.id);store.put(list,INDEX);
-      if(Array.isArray(deleted)&&deleted.some(d=>d.id===doc.id))store.put(deleted.filter(d=>d.id!==doc.id),DELETED);
       finish(doc.id)
     },fail),fail)
   })
@@ -138,6 +160,7 @@ function deletePrimary(records){
 }
 function newer(a,b){
   if(!a)return b;if(!b)return a;
+  if(Boolean(a.deleted)!==Boolean(b.deleted))return b.deleted?b:a;
   if((a.updatedAt||0)!==(b.updatedAt||0))return (a.updatedAt||0)>(b.updatedAt||0)?a:b;
   return b.deleted&&!a.deleted?b:a
 }
@@ -157,30 +180,42 @@ export function readDocuments(){
     let primary=null,primaryError=null,backups={available:false,records:[],errors:0};
     try{primary=await readPrimaryState()}catch(error){primaryError=error}
     try{backups=await readMirrors()}catch(error){backups.errors++;console.warn('Reservekopieën niet leesbaar',error)}
-    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary,missing:0};
+    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary,missing:0,cleanupPending:false};
     mirrorPreferred.clear();
     if(!primary&&!backups.records.length)throw primaryError||new Error('Lokale opslag niet beschikbaar');
     const originals=new Map(),reserves=new Map(backups.records.map(d=>[d.id,d]));
+    const deleted=new Map(readDeletionMarkers());
+    function collectDeletion(d){
+      if(d?.deleted)deleted.set(d.id,newer(deleted.get(d.id),{id:d.id,deleted:true,updatedAt:d.updatedAt}))
+    }
     if(primary){
       for(const d of primary.documents)originals.set(d.id,d);
-      for(const d of primary.deleted)originals.set(d.id,newer(originals.get(d.id),d))
+      for(const d of primary.deleted)collectDeletion(d)
     }
-    const result=[],deletedIds=[];
+    for(const d of backups.records)collectDeletion(d);
+    const result=[],deletedIds=[...deleted.keys()];
+    if(deleted.size)rememberDeleted([...deleted.values()]);
+    for(const [id,marker] of deleted){
+      if(!primary||originals.has(id)||!primary.deleted.some(d=>d.id===id&&sameRevision(d,marker)&&Object.keys(d).every(k=>['id','deleted','updatedAt'].includes(k)))){
+        try{await deletePrimary([marker])}catch(error){reserve.primary=false;reserve.cleanupPending=true}
+      }
+      const erased=await eraseMirrors(marker);
+      if(!erased.complete)reserve.cleanupPending=true;
+    }
     for(const id of new Set([...originals.keys(),...reserves.keys()])){
+      if(deleted.has(id))continue;
       const original=originals.get(id),copy=reserves.get(id),latest=newer(original,copy);
       if(!latest)continue;
-      if(latest.deleted)deletedIds.push(id);
       if(latest===copy&&!sameRevision(original,copy)){
-        if(!latest.deleted)reserve.recovered++;
-        try{
-          if(latest.deleted)await deletePrimary([latest]);else await savePrimary(latest)
-        }catch(error){reserve.primary=false;mirrorPreferred.add(id);console.warn('Document gebruikt reserveopslag',error)}
-        if(!latest.deleted)result.push(documentSummary(latest));
+        reserve.recovered++;
+        try{await savePrimary(latest)}
+        catch(error){reserve.primary=false;mirrorPreferred.add(id);console.warn('Document gebruikt reserveopslag',error)}
+        result.push(documentSummary(latest));
       }else{
-        if(!latest.deleted)result.push(latest);
+        result.push(latest);
         if(backups.available&&!sameRevision(original,copy)){
           try{
-            const record=latest.deleted?latest:await primaryDocument(id);
+            const record=await primaryDocument(id);
             if(!record||!await safeMirror(record))reserve.complete=false
           }catch(error){reserve.complete=false;console.warn('Reservekopie niet gemaakt',error)}
         }
@@ -197,6 +232,7 @@ export function readDocuments(){
 }
 export async function readDocument(id){
   await chain.catch(()=>{});
+  if(readDeletionMarkers().has(id))return null;
   if(mirrorPreferred.has(id)){
     const mirror=await readMirror(id);if(mirror)return mirror.deleted?null:mirror
   }
@@ -209,9 +245,10 @@ export async function readDocument(id){
 export function saveDocument(doc){
   const snapshot=structuredClone(doc);
   return queue(async()=>{
+    if(readDeletionMarkers().has(snapshot.id))throw Error('Dit document is verwijderd.');
     let primary=false,error;
     // Keep the normal database even when the device cannot create a reserve.
-    try{await savePrimary(snapshot);primary=true;mirrorPreferred.delete(snapshot.id)}catch(e){error=e;reserve.primary=false}
+    try{await savePrimary(snapshot);primary=true;mirrorPreferred.delete(snapshot.id)}catch(e){if(e.message==='Dit document is verwijderd.')throw e;error=e;reserve.primary=false}
     const mirrored=await safeMirror(snapshot);
     if(!mirrored)reserve.complete=false;
     if(!primary&&mirrored)mirrorPreferred.add(snapshot.id);
@@ -233,12 +270,14 @@ export function deleteStoredDocuments(ids){
     }
     let primary=false,error;
     try{await deletePrimary(records);primary=true}catch(e){error=e;reserve.primary=false}
+    const markerSaved=rememberDeleted(records);
     const results=[];
-    for(const record of records)results.push(await safeMirror(record));
-    if(results.some(ok=>!ok))reserve.complete=false;
-    if(!primary&&!results.every(Boolean))throw error||new Error('Documenten konden niet worden verwijderd.');
-    for(const record of records){if(primary)mirrorPreferred.delete(record.id);else mirrorPreferred.add(record.id)}
+    for(const record of records)results.push(await eraseMirrors(record));
+    const complete=primary&&results.every(r=>r.complete);
+    reserve.cleanupPending=reserve.cleanupPending||!complete;
+    if(!primary&&!markerSaved&&!results.every(r=>r.durable))throw error||new Error('Documenten konden niet worden verwijderd.');
+    for(const record of records)mirrorPreferred.delete(record.id);
     markExpected([],unique);
-    return ids
+    return {ids,complete}
   })
 }
