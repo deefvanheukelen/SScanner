@@ -35,7 +35,7 @@ function browser(draft=null,settings=null,database=null){
   nodes.get('filterCurrent').append(nodes.get('filterPreview'));
   const doc={body:element('body'),documentElement:{dataset:{}},getElementById(id){assert.ok(nodes.has(id),'Unknown element '+id);return nodes.get(id)},querySelectorAll(){return []},querySelector(){return {value:'normal'}},createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){docListeners[name]=fn},hidden:false};
   const history={state:null,entries:0,pushState(state){this.state=state;this.entries++},back(){this.state=null;this.entries=Math.max(0,this.entries-1);return windowListeners.popstate?.({state:null})}};
-  const context={document:doc,history,navigator:{},localStorage:{getItem(){return savedSettings.value},setItem(key,value){savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(name,fn){windowListeners[name]=fn},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
+  const context={document:doc,history,navigator:{},localStorage:{getItem(key){return savedSettings[key]??(key==='sumpel-scan-settings'?savedSettings.value:null)},setItem(key,value){savedSettings[key]=value;if(key==='sumpel-scan-settings')savedSettings.value=value}},ResizeObserver:class{observe(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(name,fn){windowListeners[name]=fn},scrollTo(){},location:{reload(){}},setTimeout:()=>1,clearTimeout(){},console:{error(){},warn(){}},isSecureContext:true,Blob,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,performance,File,Image:class{naturalWidth=180;naturalHeight=180;async decode(){}},ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}}};
   // Key-aware IndexedDB mock: requests run asynchronously and transaction
   // completion happens only after all request callbacks have scheduled writes.
   // A shared map also supports a real simulated close/reopen.
@@ -80,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.23');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.24');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -114,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.23');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.24');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -617,7 +617,8 @@ test('An upgrade seeds a separate reserve and a completely erased IndexedDB is r
   assert.equal(files.size,2);assert.match(b.nodes.get('reserveStatus').textContent,/bijgewerkt/);
   const empty=new Map(),next=browser(null,null,empty);attachReserve(next,files);await boot(next,{open:false});
   assert.equal(next.nodes.get('documentCount').textContent,'2 documenten');
-  assert.match(next.nodes.get('recoveryNotice').textContent,/2 documenten hersteld/);
+  assert.equal(next.nodes.get('recoveryNotice').hidden,true);
+  assert.equal(next.nodes.has('recoverEmpty'),false);assert.equal(next.nodes.has('restoreEmpty'),false);
   const restored=empty.get('document:d0');assert.equal(restored.name,original.name);
   for(let i=0;i<original.pages.length;i++){
     assert.deepEqual(restored.pages[i].points,original.pages[i].points);
@@ -656,4 +657,76 @@ test('Portable backup exports genuine original bytes and restores on a clean sto
   assert.equal(await doc.pages[0].source.text(),await b.data.get('document:d0').pages[0].source.text());
   await n.get('backupInput').listeners.change({target:{files:[generated[0]],value:''}});
   assert.equal(n.get('documentCount').textContent,'2 documenten');assert.deepEqual(destination.data.get('document:d0'),doc)
+});
+
+test('A transient database open error is retried silently during startup, without manual recovery',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Oud bestand',count:2}]));
+  const open=b.context.indexedDB.open;let attempts=0;
+  b.context.indexedDB.open=()=>{
+    if(++attempts>1)return open();
+    const req={error:Error('Temporary storage error')};queueMicrotask(()=>req.onerror?.());return req
+  };
+  await boot(b,{open:false});
+  assert.equal(attempts,2);assert.equal(b.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(b.nodes.get('documentsStorageWarning').hidden,true);
+  assert.equal(b.nodes.get('recoveryNotice').hidden,true)
+});
+
+test('A truly empty library has no recovery controls; missing known IDs are not mistaken for a new library',async()=>{
+  const data=libraryOf([{name:'Eerder bewaard',count:1}]);
+  const first=await boot(browser(null,null,data),{open:false});
+  const marker=first.savedSettings['sumpel-scanner-document-ids'];assert.equal(marker,'["d0"]');
+  const next=browser(null,null,new Map());
+  next.savedSettings['sumpel-scanner-document-ids']=marker;
+  await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentsEmpty').hidden,true);
+  assert.equal(next.nodes.get('recoveryNotice').hidden,false);
+  assert.equal(next.savedSettings['sumpel-scanner-document-ids'],marker,'do not forget missing IDs');
+  // The actual records become accessible again while the app is in background.
+  for(const [key,value] of data)next.data.set(key,value);
+  next.docListeners.visibilitychange();await new Promise(r=>setImmediate(r));
+  assert.equal(next.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(next.nodes.get('recoveryNotice').hidden,true);
+  const empty=await boot(browser(),{open:false});
+  assert.equal(empty.nodes.get('documentsEmpty').hidden,false);
+  assert.equal(empty.nodes.has('recoverEmpty'),false);assert.equal(empty.nodes.has('restoreEmpty'),false)
+});
+
+function attachCacheReserve(b,files=new Map()){
+  b.context.location.origin='https://scanner.example';
+  // Blob-backed cache responses avoid Node's asynchronous stream scheduling
+  // in this deterministic startup harness.
+  b.context.Response=class{constructor(blob){this.data=blob}async blob(){return this.data}clone(){return new this.constructor(this.data)}};
+  b.context.caches={open:async name=>{
+    assert.equal(name,'sumpel-scanner-reserve-v1');
+    return {match:async key=>files.get(typeof key==='string'?key:key.url)?.clone(),
+      put:async(key,response)=>files.set(key,response.clone()),keys:async()=>[...files.keys()].map(url=>({url}))}
+  }};
+  return files
+}
+test('When OPFS cannot write, the independent local cache restores originals automatically on restart and respects deletion',async()=>{
+  const db=libraryOf([{name:'Herstelbaar',count:2}]);
+  const b=browser(null,null,db),files=attachReserve(b,new Map(),{failWrite:true}),cached=attachCacheReserve(b);
+  await boot(b,{open:false});assert.equal(cached.size,1);
+  const next=browser(null,null,new Map());attachReserve(next,files,{failWrite:true});attachCacheReserve(next,cached);
+  await boot(next,{open:false});
+  assert.equal(next.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(next.nodes.get('recoveryNotice').hidden,true);
+  assert.equal(await next.data.get('document:d0').pages[0].source.text(),await db.get('document:d0').pages[0].source.text());
+  const deleting=next.nodes.get('documentList').children[0].children[1].children[1].children[2].listeners.click();
+  next.nodes.get('confirmYes').onclick();await deleting;
+  const last=browser(null,null,new Map());attachReserve(last,files,{failWrite:true});attachCacheReserve(last,cached);
+  await boot(last,{open:false});assert.equal(last.nodes.get('documentCount').textContent,'0 documenten')
+});
+
+test('A new service worker update waits until editing has ended and reloads without uninstalling',async()=>{
+  const b=browser(null,null,libraryOf([{name:'Blijft bewaard',count:1}]));let reloads=0,updates=0;const handlers={};
+  b.context.location.reload=()=>{reloads++};
+  b.context.navigator.serviceWorker={controller:{},addEventListener:(name,fn)=>{handlers[name]=fn},register:async()=>({update:async()=>{updates++}})};
+  await boot(b,{open:false});
+  assert.equal(updates,1);
+  await b.nodes.get('documentList').children[0].children[0].listeners.click();
+  handlers.controllerchange();assert.equal(reloads,0);
+  b.nodes.get('backButton').onclick();assert.equal(reloads,1);
+  assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });

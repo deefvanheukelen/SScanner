@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.23">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.23">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.23">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.24">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.24">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.24">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -173,7 +173,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.23" alt="" width="36" height="36"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.24" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -186,7 +186,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <div id="documentSelectionTools" class="selection-tools" hidden><button id="selectAllDocuments" class="button secondary" type="button">Alles selecteren</button><button id="deselectAllDocuments" class="button secondary" type="button" hidden>Alles deselecteren</button></div>
         <div id="documentsStorageWarning" class="notice" hidden>Lokale opslag is niet beschikbaar. Je documenten kunnen tijdelijk onzichtbaar zijn. Exporteer niet-bewaarde scans voordat je de app sluit.<button id="retryDocumentsStorage" class="button secondary full" type="button" style="margin-top:8px">Opslag opnieuw proberen</button></div>
         <p id="documentsLoading" class="notice" role="status">Documenten laden…</p>
-        <div id="documentsEmpty" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p><button id="recoverEmpty" type="button" class="button secondary full" style="margin-top:12px">Opslag opnieuw controleren</button><button id="restoreEmpty" type="button" class="button secondary full" style="margin-top:8px">Reservekopie terugzetten</button></div><p id="recoveryNotice" class="notice" role="status" hidden></p>
+        <div id="documentsEmpty" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p></div><p id="recoveryNotice" class="notice" role="status" hidden></p>
         <div id="documentList" class="page-list document-list" aria-label="Opgeslagen documenten"></div>
       </div>
       <div id="documentActions" class="bottom-bar document-actions"><button id="newDocument" type="button" disabled class="button primary large full"><svg><use href="#i-plus"/></svg>Nieuw document</button></div>
@@ -271,7 +271,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <button id="createBackup" type="button" class="button secondary full"><svg><use href="#i-download"/></svg>Reservekopie maken</button>
     <button id="restoreBackup" type="button" class="button secondary full">Reservekopie terugzetten</button>
     <p class="small-text">Bewaar het reservebestand buiten de app. Je originele foto's, uitsnijdingen en instellingen van de pagina's blijven behouden.</p>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.23</p>
+    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.24</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -990,7 +990,7 @@ function filename(id){
   if(typeof id!=='string'||!/^[a-zA-Z0-9._-]{1,120}$/.test(id))throw new Error('Ongeldig document-ID.');
   return 'doc-'+id+'.sscan'
 }
-async function writeMirror(doc){
+async function writeFileMirror(doc){
   if(!validBackupRecord(doc))throw new Error('Ongeldig document voor reservekopie.');
   const dir=await mirrorDirectory();if(!dir)return false;
   const file=await dir.getFileHandle(filename(doc.id),{create:true});
@@ -1000,7 +1000,7 @@ async function writeMirror(doc){
   try{await writable.write(encodeBackup([doc]));await writable.close()}catch(error){try{await writable.abort()}catch{}throw error}
   return true
 }
-async function readMirrors(){
+async function readFileMirrors(){
   const dir=await mirrorDirectory();if(!dir)return {available:false,records:[],errors:0};
   const records=[];let errors=0;
   for await(const [name,handle] of dir.entries()){
@@ -1013,7 +1013,7 @@ async function readMirrors(){
   }
   return {available:true,records,errors}
 }
-async function readMirror(id){
+async function readFileMirror(id){
   const dir=await mirrorDirectory();if(!dir)return null;
   try{
     const handle=await dir.getFileHandle(filename(id)),file=await handle.getFile();
@@ -1022,6 +1022,80 @@ async function readMirror(id){
     const docs=await decodeBackup(new Blob([await file.arrayBuffer()],{type:TYPE}));
     return docs.length===1&&validBackupRecord(docs[0])&&docs[0].id===id?docs[0]:null
   }catch(error){if(error.name==='NotFoundError')return null;throw error}
+}
+
+// Cache Storage is a secondary local option on browsers where OPFS cannot
+// write files (including mobile browsers without createWritable). This cache
+// is independent of every release and is never used for network requests.
+const RESERVE_CACHE='sumpel-scanner-reserve-v1';
+const CACHE_PATH='/.__sumpel_scanner_reserve_v1__/';
+function cacheKey(id){return new URL(CACHE_PATH+filename(id),location.origin).href}
+async function reserveCache(){
+  return globalThis.caches&&location.origin?caches.open(RESERVE_CACHE):null
+}
+function latestRecord(a,b){
+  if(!a)return b;if(!b)return a;
+  return b.updatedAt>a.updatedAt||b.updatedAt===a.updatedAt&&b.deleted&&!a.deleted?b:a
+}
+async function decodeCacheResponse(response,id){
+  const list=await decodeBackup(await response.blob());
+  if(list.length!==1||!validBackupRecord(list[0])||list[0].id!==id)throw Error('Ongeldige herstelkopie');
+  return list[0]
+}
+async function writeMirror(doc){
+  if(!validBackupRecord(doc))throw Error('Ongeldig document voor reservekopie.');
+  let fileSaved=false,fileError;
+  try{fileSaved=await writeFileMirror(doc)}catch(error){fileError=error}
+  // Keep the fallback updated if it ever held this document, even after OPFS
+  // becomes writable again. In particular, propagate deliberate deletions.
+  try{
+    const cache=await reserveCache();
+    if(cache){
+      const key=cacheKey(doc.id);
+      if(!fileSaved||await cache.match(key)){
+        await cache.put(key,new Response(encodeBackup([doc]),{headers:{'Content-Type':TYPE}}));
+        return true
+      }
+    }
+  }catch(error){if(!fileSaved)throw error;console.warn('Extra herstelkopie kon niet worden bijgewerkt',error)}
+  if(fileSaved)return true;
+  if(fileError)throw fileError;
+  return false
+}
+async function readMirrors(){
+  const records=new Map();let available=false,errors=0;
+  try{
+    const files=await readFileMirrors();available=files.available;errors+=files.errors;
+    for(const doc of files.records)records.set(doc.id,doc)
+  }catch{errors++}
+  try{
+    const cache=await reserveCache();
+    if(cache){
+      available=true;
+      for(const key of await cache.keys()){
+        const path=new URL(key.url).pathname;
+        if(!path.startsWith(CACHE_PATH+'doc-')||!path.endsWith('.sscan'))continue;
+        const id=path.slice(CACHE_PATH.length+4,-6);
+        try{
+          const response=await cache.match(key);
+          if(!response)throw Error('Herstelkopie ontbreekt');
+          const doc=await decodeCacheResponse(response,id);
+          records.set(id,latestRecord(records.get(id),doc))
+        }catch{errors++}
+      }
+    }
+  }catch{errors++}
+  return {available,records:[...records.values()],errors}
+}
+async function readMirror(id){
+  let record=null,error;
+  try{record=await readFileMirror(id)}catch(e){error=e}
+  try{
+    const cache=await reserveCache(),response=cache?await cache.match(cacheKey(id)):null;
+    if(response)record=latestRecord(record,await decodeCacheResponse(response,id))
+  }catch(e){error=error||e}
+  if(!record&&error)throw error;
+  return record
 }
 
 return {encodeBackup,decodeBackup,validBackupRecord,mirrorDirectory,writeMirror,readMirrors,readMirror};
@@ -1034,7 +1108,12 @@ const {readMirrors,readMirror,writeMirror,validBackupRecord}=__backup;
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current',DELETED='deleted-documents';
 let dbPromise,chain=Promise.resolve();
 const mirrorPreferred=new Set();
-let reserve={available:false,complete:false,recovered:0,primary:true};
+let reserve={available:false,complete:false,recovered:0,primary:true,missing:0};
+// Only IDs, never scan contents. Detect an unexpectedly empty or partial
+// library rather than accepting it as a new installation.
+const EXPECTED='sumpel-scanner-document-ids';
+function expectedIds(){try{const value=JSON.parse(localStorage.getItem(EXPECTED)||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string'):[]}catch{return []}}
+function markExpected(ids,removed=[]){try{const all=new Set([...expectedIds(),...ids]);for(const id of removed)all.delete(id);localStorage.setItem(EXPECTED,JSON.stringify([...all]))}catch{}}
 function storageReport(){return {...reserve}}
 
 function open(){
@@ -1046,7 +1125,7 @@ function open(){
       req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};
       req.onsuccess=()=>{
         if(failed){req.result.close();return}
-        req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)
+        req.result.onversionchange=()=>{req.result.close();dbPromise=null};req.result.onclose=()=>{dbPromise=null};resolve(req.result)
       };
       req.onerror=()=>fail(req.error);req.onblocked=()=>fail(new Error('Opslag geblokkeerd'))
     });
@@ -1181,19 +1260,20 @@ function readDocuments(){
   return queue(async()=>{
     let primary=null,primaryError=null,backups={available:false,records:[],errors:0};
     try{primary=await readPrimaryState()}catch(error){primaryError=error}
-    try{backups=await readMirrors()}catch(error){console.warn('Reservekopieën niet leesbaar',error)}
-    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary};
+    try{backups=await readMirrors()}catch(error){backups.errors++;console.warn('Reservekopieën niet leesbaar',error)}
+    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary,missing:0};
     mirrorPreferred.clear();
-    if(!primary&&(!backups.available||backups.errors&&!backups.records.length))throw primaryError||new Error('Lokale opslag niet beschikbaar');
+    if(!primary&&!backups.records.length)throw primaryError||new Error('Lokale opslag niet beschikbaar');
     const originals=new Map(),reserves=new Map(backups.records.map(d=>[d.id,d]));
     if(primary){
       for(const d of primary.documents)originals.set(d.id,d);
       for(const d of primary.deleted)originals.set(d.id,newer(originals.get(d.id),d))
     }
-    const result=[];
+    const result=[],deletedIds=[];
     for(const id of new Set([...originals.keys(),...reserves.keys()])){
       const original=originals.get(id),copy=reserves.get(id),latest=newer(original,copy);
       if(!latest)continue;
+      if(latest.deleted)deletedIds.push(id);
       if(latest===copy&&!sameRevision(original,copy)){
         if(!latest.deleted)reserve.recovered++;
         try{
@@ -1210,6 +1290,12 @@ function readDocuments(){
         }
       }
     }
+    const found=new Set([...result.map(d=>d.id),...deletedIds]);
+    reserve.missing=expectedIds().filter(id=>!found.has(id)).length;
+    // A failed reserve read plus an empty primary is not proof of an empty
+    // library. Keep the missing IDs to permit further automatic recovery.
+    if(!result.length&&!deletedIds.length&&backups.errors&&!reserve.missing)reserve.missing=1;
+    markExpected(result.map(d=>d.id),deletedIds);
     return result
   })
 }
@@ -1234,6 +1320,7 @@ function saveDocument(doc){
     if(!mirrored)reserve.complete=false;
     if(!primary&&mirrored)mirrorPreferred.add(snapshot.id);
     if(!primary&&!mirrored)throw error||new Error('Document kon niet lokaal worden bewaard.');
+    markExpected([snapshot.id]);
     return snapshot.id
   })
 }
@@ -1255,6 +1342,7 @@ function deleteStoredDocuments(ids){
     if(results.some(ok=>!ok))reserve.complete=false;
     if(!primary&&!results.every(Boolean))throw error||new Error('Documenten konden niet worden verwijderd.');
     for(const record of records){if(primary)mirrorPreferred.delete(record.id);else mirrorPreferred.add(record.id)}
+    markExpected([],unique);
     return ids
   })
 }
@@ -1966,7 +2054,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.23';
+const APP_VERSION='0.1.24';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -1989,7 +2077,7 @@ function setCrop(image,points,focused=true){editor.set(image,points,focused,stat
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function busy(text){$('busyText').textContent=text;$('busy').hidden=false;working=true}
-function idle(){$('busy').hidden=true;working=false}
+function idle(){$('busy').hidden=true;working=false;applyPendingUpdate()}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
   if(name!=='home')pageReorder.cancel();
@@ -2000,7 +2088,7 @@ function show(name){
   for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
-  window.scrollTo(0,0);if(main)renderDocuments();if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
+  window.scrollTo(0,0);if(main){renderDocuments();applyPendingUpdate()}if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function storageFailed(error){
   console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
@@ -2008,9 +2096,14 @@ function storageFailed(error){
 function storageRestored(){
   storageAvailable=true;$('storageWarning').hidden=true;$('documentsStorageWarning').hidden=true
 }
-async function recoverStorage(){
-  // An unavailable or delayed database is never treated as an empty database.
-  const recovered=await readDocuments();
+async function recoverStorage({retry=false}={}){
+  // Read every local source automatically, and give temporary empty/error
+  // responses another chance before displaying the document library.
+  let recovered;
+  try{recovered=await readDocuments()}catch(error){if(!retry)throw error}
+  if(retry&&(!recovered||!recovered.length||storageReport().missing)){
+    try{recovered=await readDocuments()}catch(error){if(!recovered)throw error}
+  }
   storedDocuments.clear();for(const d of recovered)storedDocuments.add(d.id);
   state.documents=recovered;
   for(const snapshot of pendingDocuments.values())updateDocumentSummary(snapshot);
@@ -2020,22 +2113,19 @@ async function recoverStorage(){
   }
   storageRestored();syncReserveStatus();
   const report=storageReport();
-  if(report.recovered){
-    $('recoveryNotice').hidden=false;
-    $('recoveryNotice').textContent=report.recovered===1?'1 document hersteld uit de lokale reservekopie.':report.recovered+' documenten hersteld uit de lokale reservekopie.'
-  }else if(!report.primary||report.available&&!report.complete){
-    $('recoveryNotice').hidden=false;
-    $('recoveryNotice').textContent=!report.primary?'Normale opslag niet bereikbaar. De app controleert de lokale reserveopslag. Maak een reservebestand.':'Niet alle documenten hebben een lokale herstelkopie. Maak een reservebestand.'
-  }else $('recoveryNotice').hidden=true
+  // Recovery is silent in the normal case: recovered documents are simply
+  // shown in the overview. Reserve management stays in Settings.
+  $('recoveryNotice').hidden=!report.missing;
+  $('recoveryNotice').textContent=report.missing?'Niet alle eerder bewaarde documenten zijn toegankelijk. De app controleert de opslag automatisch opnieuw zodra je terugkeert.':'';
 }
-function retryStorage(){
-  return task('Lokale opslag controleren…',async()=>{
-    try{await recoverStorage();message('Lokale opslag is beschikbaar')}
-    catch(error){storageFailed(error);message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
+function retryStorage(automatic=false){
+  return task('Documenten laden…',async()=>{
+    try{await recoverStorage({retry:true});if(automatic!==true&&!storageReport().missing)message('Lokale opslag is beschikbaar')}
+    catch(error){storageFailed(error);if(automatic!==true)message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
     if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome()
   })
 }
-$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=$('recoverEmpty').onclick=retryStorage;
+$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=()=>retryStorage();
 function syncReserveStatus(){
   const report=storageReport();
   const n=state.documents.length;
@@ -2050,7 +2140,7 @@ function chooseBackup(){
   if($('settingsDialog').open)$('settingsDialog').close();
   const input=$('backupInput');input.value='';input.click()
 }
-$('restoreBackup').onclick=$('restoreEmpty').onclick=chooseBackup;
+$('restoreBackup').onclick=chooseBackup;
 $('createBackup').onclick=()=>{
   if(working||!state.documents.length)return;
   $('settingsDialog').close();
@@ -2104,7 +2194,7 @@ function saveDocumentSnapshot(doc){
     storedDocuments.add(snapshot.id);syncReserveStatus();
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
-    return true
+    applyPendingUpdate();return true
   }).catch(error=>{storageFailed(error);message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
@@ -2185,7 +2275,7 @@ $('deselectAllPages').onclick=()=>deselectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable;
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0;
   $('documentsLoading').hidden=!storageLoading;syncReserveStatus();
   $('documentsStorageWarning').hidden=storageAvailable;
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
@@ -2708,19 +2798,30 @@ $('installHome').onclick=requestInstall;$('installButton').onclick=requestInstal
 $('closeInstall').onclick=$('dismissInstall').onclick=()=>$('installDialog').close();
 window.addEventListener('appinstalled',()=>{installConfirmed=true;state.installEvent=null;syncInstall();if($('installDialog').open)$('installDialog').close()});
 for(const mode of displayModes)mode.addEventListener?.('change',syncInstall);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+// Automatic update without reinstalling or clearing local site data.
+let appRegistration=null,updatePending=false,previousController=!!navigator.serviceWorker?.controller,reloading=false;
+function applyPendingUpdate(){
+  if(!updatePending||reloading||document.hidden||storageLoading||working||pendingDocuments.size||state.screen!=='documents'||documentSelectionMode||$('settingsDialog').open||$('confirmDialog').open||$('renameDocumentDialog').open)return;
+  reloading=true;location.reload()
+}
+function checkAppUpdate(){if(appRegistration)appRegistration.update().catch(()=>{})}
+if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(previousController){updatePending=true;applyPendingUpdate()}
+  previousController=!!navigator.serviceWorker.controller
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(!document.hidden&&!storageLoading&&!working&&state.screen==='documents'&&(!state.documents.length||!storageAvailable||storageReport().missing))retryStorage(true);if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;
   try{
-    await recoverStorage()
+    await recoverStorage({retry:true})
   }catch(error){storageFailed(error)}
   storageLoading=false;
   show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
-  syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
-  if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
+  requestStorageProtection();syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
+  if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{appRegistration=reg;checkAppUpdate()}).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }
 init().catch(error=>{console.error(error);window.sumpelStartupFailure?.()});
 

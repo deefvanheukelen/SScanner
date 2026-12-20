@@ -4,7 +4,12 @@ import {readMirrors,readMirror,writeMirror,validBackupRecord} from './backup.js'
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current',DELETED='deleted-documents';
 let dbPromise,chain=Promise.resolve();
 const mirrorPreferred=new Set();
-let reserve={available:false,complete:false,recovered:0,primary:true};
+let reserve={available:false,complete:false,recovered:0,primary:true,missing:0};
+// Only IDs, never scan contents. Detect an unexpectedly empty or partial
+// library rather than accepting it as a new installation.
+const EXPECTED='sumpel-scanner-document-ids';
+function expectedIds(){try{const value=JSON.parse(localStorage.getItem(EXPECTED)||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string'):[]}catch{return []}}
+function markExpected(ids,removed=[]){try{const all=new Set([...expectedIds(),...ids]);for(const id of removed)all.delete(id);localStorage.setItem(EXPECTED,JSON.stringify([...all]))}catch{}}
 export function storageReport(){return {...reserve}}
 
 function open(){
@@ -16,7 +21,7 @@ function open(){
       req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};
       req.onsuccess=()=>{
         if(failed){req.result.close();return}
-        req.result.onversionchange=()=>{req.result.close();dbPromise=null};resolve(req.result)
+        req.result.onversionchange=()=>{req.result.close();dbPromise=null};req.result.onclose=()=>{dbPromise=null};resolve(req.result)
       };
       req.onerror=()=>fail(req.error);req.onblocked=()=>fail(new Error('Opslag geblokkeerd'))
     });
@@ -151,19 +156,20 @@ export function readDocuments(){
   return queue(async()=>{
     let primary=null,primaryError=null,backups={available:false,records:[],errors:0};
     try{primary=await readPrimaryState()}catch(error){primaryError=error}
-    try{backups=await readMirrors()}catch(error){console.warn('Reservekopieën niet leesbaar',error)}
-    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary};
+    try{backups=await readMirrors()}catch(error){backups.errors++;console.warn('Reservekopieën niet leesbaar',error)}
+    reserve={available:backups.available,complete:backups.available&&!backups.errors,recovered:0,primary:!!primary,missing:0};
     mirrorPreferred.clear();
-    if(!primary&&(!backups.available||backups.errors&&!backups.records.length))throw primaryError||new Error('Lokale opslag niet beschikbaar');
+    if(!primary&&!backups.records.length)throw primaryError||new Error('Lokale opslag niet beschikbaar');
     const originals=new Map(),reserves=new Map(backups.records.map(d=>[d.id,d]));
     if(primary){
       for(const d of primary.documents)originals.set(d.id,d);
       for(const d of primary.deleted)originals.set(d.id,newer(originals.get(d.id),d))
     }
-    const result=[];
+    const result=[],deletedIds=[];
     for(const id of new Set([...originals.keys(),...reserves.keys()])){
       const original=originals.get(id),copy=reserves.get(id),latest=newer(original,copy);
       if(!latest)continue;
+      if(latest.deleted)deletedIds.push(id);
       if(latest===copy&&!sameRevision(original,copy)){
         if(!latest.deleted)reserve.recovered++;
         try{
@@ -180,6 +186,12 @@ export function readDocuments(){
         }
       }
     }
+    const found=new Set([...result.map(d=>d.id),...deletedIds]);
+    reserve.missing=expectedIds().filter(id=>!found.has(id)).length;
+    // A failed reserve read plus an empty primary is not proof of an empty
+    // library. Keep the missing IDs to permit further automatic recovery.
+    if(!result.length&&!deletedIds.length&&backups.errors&&!reserve.missing)reserve.missing=1;
+    markExpected(result.map(d=>d.id),deletedIds);
     return result
   })
 }
@@ -204,6 +216,7 @@ export function saveDocument(doc){
     if(!mirrored)reserve.complete=false;
     if(!primary&&mirrored)mirrorPreferred.add(snapshot.id);
     if(!primary&&!mirrored)throw error||new Error('Document kon niet lokaal worden bewaard.');
+    markExpected([snapshot.id]);
     return snapshot.id
   })
 }
@@ -225,6 +238,7 @@ export function deleteStoredDocuments(ids){
     if(results.some(ok=>!ok))reserve.complete=false;
     if(!primary&&!results.every(Boolean))throw error||new Error('Documenten konden niet worden verwijderd.');
     for(const record of records){if(primary)mirrorPreferred.delete(record.id);else mirrorPreferred.add(record.id)}
+    markExpected([],unique);
     return ids
   })
 }

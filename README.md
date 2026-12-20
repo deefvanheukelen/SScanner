@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.23
+# Sumpel Scanner — versie 0.1.24
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,15 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.24 — automatisch documentenbehoud
+
+- Bestaande documenten worden bij het openen automatisch uit de ongewijzigde database en lokale herstelkopieën geladen. Bij een tijdelijke fout of onvolledige lijst wordt opnieuw gecontroleerd, ook bij terugkeer naar de app.
+- De service worker controleert bij terugkeer naar de app opnieuw op updates en herlaadt alleen op een veilig moment in het documentenoverzicht, nooit tijdens een bewerking of een nog lopende opslag.
+- Herstel gebeurt zonder extra knoppen of succesmeldingen in het overzicht. Alleen bij een werkelijk opslagprobleem volgt een waarschuwing; handmatige reservekopieën blijven in Instellingen.
+- Als OPFS-schrijven niet beschikbaar is, bewaart de app herstelkopieën lokaal in een afzonderlijke, versie-onafhankelijke Cache Storage-cache. Originele beelden en verwijdermarkeringen blijven behouden.
+- Een kleine lokale lijst van uitsluitend bewaarde document-ID's helpt detecteren dat gegevens ontbreken. Het is geen vervanging van de originele bestanden.
+- Wis bij een update geen websitegegevens en blijf dezelfde URL en browser gebruiken. Een PWA kan geen gegevens terughalen die buiten zijn opslaglocatie liggen of fysiek zijn gewist.
 
 ## Wijzigingen 0.1.23
 

@@ -12,7 +12,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.23';
+const APP_VERSION='0.1.24';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -35,7 +35,7 @@ function setCrop(image,points,focused=true){editor.set(image,points,focused,stat
 function plural(n){return n===1?'1 pagina':n+" pagina's"}
 function message(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function busy(text){$('busyText').textContent=text;$('busy').hidden=false;working=true}
-function idle(){$('busy').hidden=true;working=false}
+function idle(){$('busy').hidden=true;working=false;applyPendingUpdate()}
 async function task(label,fn){if(working)return;busy(label);try{await fn()}catch(e){console.error(e);message(e.message||'Er ging iets mis. Probeer opnieuw.')}finally{idle()}}
 function show(name){
   if(name!=='home')pageReorder.cancel();
@@ -46,7 +46,7 @@ function show(name){
   for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
-  window.scrollTo(0,0);if(main)renderDocuments();if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
+  window.scrollTo(0,0);if(main){renderDocuments();applyPendingUpdate()}if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function storageFailed(error){
   console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
@@ -54,9 +54,14 @@ function storageFailed(error){
 function storageRestored(){
   storageAvailable=true;$('storageWarning').hidden=true;$('documentsStorageWarning').hidden=true
 }
-async function recoverStorage(){
-  // An unavailable or delayed database is never treated as an empty database.
-  const recovered=await readDocuments();
+async function recoverStorage({retry=false}={}){
+  // Read every local source automatically, and give temporary empty/error
+  // responses another chance before displaying the document library.
+  let recovered;
+  try{recovered=await readDocuments()}catch(error){if(!retry)throw error}
+  if(retry&&(!recovered||!recovered.length||storageReport().missing)){
+    try{recovered=await readDocuments()}catch(error){if(!recovered)throw error}
+  }
   storedDocuments.clear();for(const d of recovered)storedDocuments.add(d.id);
   state.documents=recovered;
   for(const snapshot of pendingDocuments.values())updateDocumentSummary(snapshot);
@@ -66,22 +71,19 @@ async function recoverStorage(){
   }
   storageRestored();syncReserveStatus();
   const report=storageReport();
-  if(report.recovered){
-    $('recoveryNotice').hidden=false;
-    $('recoveryNotice').textContent=report.recovered===1?'1 document hersteld uit de lokale reservekopie.':report.recovered+' documenten hersteld uit de lokale reservekopie.'
-  }else if(!report.primary||report.available&&!report.complete){
-    $('recoveryNotice').hidden=false;
-    $('recoveryNotice').textContent=!report.primary?'Normale opslag niet bereikbaar. De app controleert de lokale reserveopslag. Maak een reservebestand.':'Niet alle documenten hebben een lokale herstelkopie. Maak een reservebestand.'
-  }else $('recoveryNotice').hidden=true
+  // Recovery is silent in the normal case: recovered documents are simply
+  // shown in the overview. Reserve management stays in Settings.
+  $('recoveryNotice').hidden=!report.missing;
+  $('recoveryNotice').textContent=report.missing?'Niet alle eerder bewaarde documenten zijn toegankelijk. De app controleert de opslag automatisch opnieuw zodra je terugkeert.':'';
 }
-function retryStorage(){
-  return task('Lokale opslag controleren…',async()=>{
-    try{await recoverStorage();message('Lokale opslag is beschikbaar')}
-    catch(error){storageFailed(error);message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
+function retryStorage(automatic=false){
+  return task('Documenten laden…',async()=>{
+    try{await recoverStorage({retry:true});if(automatic!==true&&!storageReport().missing)message('Lokale opslag is beschikbaar')}
+    catch(error){storageFailed(error);if(automatic!==true)message('Lokale opslag nog niet beschikbaar. Exporteer belangrijke scans.')}
     if(state.screen==='documents')renderDocuments();else if(state.screen==='home')renderHome()
   })
 }
-$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=$('recoverEmpty').onclick=retryStorage;
+$('retryDocumentsStorage').onclick=$('retryPageStorage').onclick=()=>retryStorage();
 function syncReserveStatus(){
   const report=storageReport();
   const n=state.documents.length;
@@ -96,7 +98,7 @@ function chooseBackup(){
   if($('settingsDialog').open)$('settingsDialog').close();
   const input=$('backupInput');input.value='';input.click()
 }
-$('restoreBackup').onclick=$('restoreEmpty').onclick=chooseBackup;
+$('restoreBackup').onclick=chooseBackup;
 $('createBackup').onclick=()=>{
   if(working||!state.documents.length)return;
   $('settingsDialog').close();
@@ -150,7 +152,7 @@ function saveDocumentSnapshot(doc){
     storedDocuments.add(snapshot.id);syncReserveStatus();
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
-    return true
+    applyPendingUpdate();return true
   }).catch(error=>{storageFailed(error);message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
@@ -231,7 +233,7 @@ $('deselectAllPages').onclick=()=>deselectAll('page');
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
   $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable;
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0;
   $('documentsLoading').hidden=!storageLoading;syncReserveStatus();
   $('documentsStorageWarning').hidden=storageAvailable;
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
@@ -754,18 +756,29 @@ $('installHome').onclick=requestInstall;$('installButton').onclick=requestInstal
 $('closeInstall').onclick=$('dismissInstall').onclick=()=>$('installDialog').close();
 window.addEventListener('appinstalled',()=>{installConfirmed=true;state.installEvent=null;syncInstall();if($('installDialog').open)$('installDialog').close()});
 for(const mode of displayModes)mode.addEventListener?.('change',syncInstall);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+// Automatic update without reinstalling or clearing local site data.
+let appRegistration=null,updatePending=false,previousController=!!navigator.serviceWorker?.controller,reloading=false;
+function applyPendingUpdate(){
+  if(!updatePending||reloading||document.hidden||storageLoading||working||pendingDocuments.size||state.screen!=='documents'||documentSelectionMode||$('settingsDialog').open||$('confirmDialog').open||$('renameDocumentDialog').open)return;
+  reloading=true;location.reload()
+}
+function checkAppUpdate(){if(appRegistration)appRegistration.update().catch(()=>{})}
+if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(previousController){updatePending=true;applyPendingUpdate()}
+  previousController=!!navigator.serviceWorker.controller
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(!document.hidden&&!storageLoading&&!working&&state.screen==='documents'&&(!state.documents.length||!storageAvailable||storageReport().missing))retryStorage(true);if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   readSettings();setAuto(state.settings.auto);$('newDocument').disabled=true;$('scanButton').disabled=true;$('importButton').disabled=true;
   try{
-    await recoverStorage()
+    await recoverStorage({retry:true})
   }catch(error){storageFailed(error)}
   storageLoading=false;
   show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
-  syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
-  if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
+  requestStorageProtection();syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
+  if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{appRegistration=reg;checkAppUpdate()}).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }
 init().catch(error=>{console.error(error);window.sumpelStartupFailure?.()});

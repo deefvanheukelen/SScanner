@@ -60,7 +60,7 @@ function filename(id){
   if(typeof id!=='string'||!/^[a-zA-Z0-9._-]{1,120}$/.test(id))throw new Error('Ongeldig document-ID.');
   return 'doc-'+id+'.sscan'
 }
-export async function writeMirror(doc){
+async function writeFileMirror(doc){
   if(!validBackupRecord(doc))throw new Error('Ongeldig document voor reservekopie.');
   const dir=await mirrorDirectory();if(!dir)return false;
   const file=await dir.getFileHandle(filename(doc.id),{create:true});
@@ -70,7 +70,7 @@ export async function writeMirror(doc){
   try{await writable.write(encodeBackup([doc]));await writable.close()}catch(error){try{await writable.abort()}catch{}throw error}
   return true
 }
-export async function readMirrors(){
+async function readFileMirrors(){
   const dir=await mirrorDirectory();if(!dir)return {available:false,records:[],errors:0};
   const records=[];let errors=0;
   for await(const [name,handle] of dir.entries()){
@@ -83,7 +83,7 @@ export async function readMirrors(){
   }
   return {available:true,records,errors}
 }
-export async function readMirror(id){
+async function readFileMirror(id){
   const dir=await mirrorDirectory();if(!dir)return null;
   try{
     const handle=await dir.getFileHandle(filename(id)),file=await handle.getFile();
@@ -92,4 +92,78 @@ export async function readMirror(id){
     const docs=await decodeBackup(new Blob([await file.arrayBuffer()],{type:TYPE}));
     return docs.length===1&&validBackupRecord(docs[0])&&docs[0].id===id?docs[0]:null
   }catch(error){if(error.name==='NotFoundError')return null;throw error}
+}
+
+// Cache Storage is a secondary local option on browsers where OPFS cannot
+// write files (including mobile browsers without createWritable). This cache
+// is independent of every release and is never used for network requests.
+const RESERVE_CACHE='sumpel-scanner-reserve-v1';
+const CACHE_PATH='/.__sumpel_scanner_reserve_v1__/';
+function cacheKey(id){return new URL(CACHE_PATH+filename(id),location.origin).href}
+async function reserveCache(){
+  return globalThis.caches&&location.origin?caches.open(RESERVE_CACHE):null
+}
+function latestRecord(a,b){
+  if(!a)return b;if(!b)return a;
+  return b.updatedAt>a.updatedAt||b.updatedAt===a.updatedAt&&b.deleted&&!a.deleted?b:a
+}
+async function decodeCacheResponse(response,id){
+  const list=await decodeBackup(await response.blob());
+  if(list.length!==1||!validBackupRecord(list[0])||list[0].id!==id)throw Error('Ongeldige herstelkopie');
+  return list[0]
+}
+export async function writeMirror(doc){
+  if(!validBackupRecord(doc))throw Error('Ongeldig document voor reservekopie.');
+  let fileSaved=false,fileError;
+  try{fileSaved=await writeFileMirror(doc)}catch(error){fileError=error}
+  // Keep the fallback updated if it ever held this document, even after OPFS
+  // becomes writable again. In particular, propagate deliberate deletions.
+  try{
+    const cache=await reserveCache();
+    if(cache){
+      const key=cacheKey(doc.id);
+      if(!fileSaved||await cache.match(key)){
+        await cache.put(key,new Response(encodeBackup([doc]),{headers:{'Content-Type':TYPE}}));
+        return true
+      }
+    }
+  }catch(error){if(!fileSaved)throw error;console.warn('Extra herstelkopie kon niet worden bijgewerkt',error)}
+  if(fileSaved)return true;
+  if(fileError)throw fileError;
+  return false
+}
+export async function readMirrors(){
+  const records=new Map();let available=false,errors=0;
+  try{
+    const files=await readFileMirrors();available=files.available;errors+=files.errors;
+    for(const doc of files.records)records.set(doc.id,doc)
+  }catch{errors++}
+  try{
+    const cache=await reserveCache();
+    if(cache){
+      available=true;
+      for(const key of await cache.keys()){
+        const path=new URL(key.url).pathname;
+        if(!path.startsWith(CACHE_PATH+'doc-')||!path.endsWith('.sscan'))continue;
+        const id=path.slice(CACHE_PATH.length+4,-6);
+        try{
+          const response=await cache.match(key);
+          if(!response)throw Error('Herstelkopie ontbreekt');
+          const doc=await decodeCacheResponse(response,id);
+          records.set(id,latestRecord(records.get(id),doc))
+        }catch{errors++}
+      }
+    }
+  }catch{errors++}
+  return {available,records:[...records.values()],errors}
+}
+export async function readMirror(id){
+  let record=null,error;
+  try{record=await readFileMirror(id)}catch(e){error=e}
+  try{
+    const cache=await reserveCache(),response=cache?await cache.match(cacheKey(id)):null;
+    if(response)record=latestRecord(record,await decodeCacheResponse(response,id))
+  }catch(e){error=error||e}
+  if(!record&&error)throw error;
+  return record
 }
