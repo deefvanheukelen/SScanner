@@ -1,4 +1,4 @@
-import {readMirrors,readMirror,writeMirror,validBackupRecord,eraseMirrors} from './backup.js';
+import {readMirrors,readMirror,writeMirror,validBackupRecord,eraseMirrors,encodeBackup,decodeBackup} from './backup.js';
 // Documents are stored independently, with a small thumbnail index for fast
 // startup. Keep the existing database/store so older scans migrate atomically.
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current',DELETED='deleted-documents';
@@ -175,7 +175,7 @@ async function safeMirror(record){
 // Reconcile the original database and an independent reserve directory before
 // showing the library. Recover missing records, use the latest revision, and
 // respect deletions in either store instead of resurrecting deleted scans.
-export function readDocuments(){
+function readBrowserDocuments(){
   return queue(async()=>{
     let primary=null,primaryError=null,backups={available:false,records:[],errors:0};
     try{primary=await readPrimaryState()}catch(error){primaryError=error}
@@ -230,7 +230,7 @@ export function readDocuments(){
     return result
   })
 }
-export async function readDocument(id){
+async function readBrowserDocument(id){
   await chain.catch(()=>{});
   if(readDeletionMarkers().has(id))return null;
   if(mirrorPreferred.has(id)){
@@ -242,7 +242,7 @@ export async function readDocument(id){
   if(error)throw error;
   return null
 }
-export function saveDocument(doc){
+function saveBrowserDocument(doc){
   const snapshot=structuredClone(doc);
   return queue(async()=>{
     if(readDeletionMarkers().has(snapshot.id))throw Error('Dit document is verwijderd.');
@@ -257,8 +257,7 @@ export function saveDocument(doc){
     return snapshot.id
   })
 }
-export function deleteStoredDocument(id){return deleteStoredDocuments([id])}
-export function deleteStoredDocuments(ids){
+function deleteBrowserDocuments(ids){
   const unique=[...new Set(ids)];
   return queue(async()=>{
     const records=[];
@@ -280,4 +279,239 @@ export function deleteStoredDocuments(ids){
     markExpected([],unique);
     return {ids,complete}
   })
+}
+
+
+// Actual device storage: a user-visible Documents/Sumpel Scanner directory,
+// not OPFS or a Cache Storage location. Only its access handle is remembered
+// in the browser. The folder contents are authoritative once linked.
+const PHONE_CONFIG='phone-folder-v1',PHONE_PENDING='phone-pending:',PHONE_NAME='Sumpel Scanner';
+let phoneConfig=null,phoneChecked=false,phoneReady=false,phoneError='',phoneRemembered=false,phoneQueue=Promise.resolve();
+function supportsPhoneFolder(){return typeof globalThis.showDirectoryPicker==='function'}
+export function phoneFolderStatus(){return {supported:supportsPhoneFolder(),linked:!!phoneConfig,ready:phoneReady,name:phoneConfig?.handle?.name||PHONE_NAME,error:phoneError}}
+function phoneJob(fn){const job=phoneQueue.catch(()=>{}).then(fn);phoneQueue=job;return job}
+function getConfig(){return transaction('readonly',(store,finish,fail)=>get(store,PHONE_CONFIG,finish,fail))}
+function putConfig(config){return transaction('readwrite',(store,finish)=>{store.put(config,PHONE_CONFIG);finish(true)})}
+function phoneKey(id){if(!/^[a-zA-Z0-9._-]{1,120}$/.test(id))throw Error('Ongeldig document-ID.');return 'doc-'+id+'.sscan'}
+async function loadPhoneConfig(){
+  if(!supportsPhoneFolder()||phoneChecked)return;
+  try{const config=await getConfig();if(config?.handle?.kind==='directory'){phoneConfig=config;phoneRemembered=true}phoneChecked=true}
+  catch(error){phoneError='De koppeling kon niet worden onthouden.'}
+}
+async function rememberPhoneConfig(){
+  try{await putConfig(phoneConfig);phoneRemembered=true;return true}catch(error){phoneRemembered=false;console.warn('Documentmap is niet onthouden',error);return false}
+}
+async function folderPermission(handle){
+  return typeof handle.queryPermission==='function'?await handle.queryPermission({mode:'readwrite'}):'granted'
+}
+async function checkFolder(){
+  if(!phoneConfig){phoneReady=false;return false}
+  try{
+    if(await folderPermission(phoneConfig.handle)!=='granted'){
+      phoneReady=false;phoneError='Geef opnieuw toegang tot je documentmap.';return false
+    }
+    phoneReady=true;phoneError=phoneRemembered?'':'Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';return true
+  }catch(error){phoneReady=false;phoneError='De documentmap is niet toegankelijk.';return false}
+}
+async function readPhoneRecord(id,{copy=false}={}){
+  let handle;
+  try{handle=await phoneConfig.handle.getFileHandle(phoneKey(id))}
+  catch(error){if(error.name==='NotFoundError')return null;throw error}
+  const file=await handle.getFile(),input=copy?new Blob([await file.arrayBuffer()],{type:file.type}):file;
+  const records=await decodeBackup(input);
+  if(records.length!==1||!validBackupRecord(records[0])||records[0].id!==id)throw Error('Een bestand in de documentmap is beschadigd.');
+  return records[0]
+}
+async function writePhoneRecord(doc){
+  if(!validBackupRecord(doc))throw Error('Ongeldig document.');
+  const dir=phoneConfig.handle,name=phoneKey(doc.id),payload=encodeBackup([doc]);
+  let handle,created=false;
+  try{handle=await dir.getFileHandle(name)}catch(error){
+    if(error.name!=='NotFoundError')throw error;
+    handle=await dir.getFileHandle(name,{create:true});created=true
+  }
+  let writable;
+  try{
+    if(typeof handle.createWritable!=='function')throw Error('Deze browser kan niet in de documentmap schrijven.');
+    writable=await handle.createWritable();
+    await writable.write(payload);await writable.close();
+    const saved=await handle.getFile();
+    if(saved.size!==payload.size)throw Error('Bestand niet volledig opgeslagen.');
+    const check=await decodeBackup(saved);
+    if(check.length!==1||!validBackupRecord(check[0])||check[0].id!==doc.id||!sameRevision(check[0],doc))throw Error('Document kon niet worden gecontroleerd.');
+  }catch(error){
+    try{await writable?.abort()}catch{}
+    // A failed new file may be left behind as an empty placeholder; do not
+    // remove a previous successfully committed file.
+    if(created)try{if((await handle.getFile()).size===0)await dir.removeEntry(name)}catch{}
+    throw error
+  }
+}
+async function readPhoneRecords(){
+  const records=new Map();let errors=0;
+  for await(const [name,handle] of phoneConfig.handle.entries()){
+    if(handle.kind!=='file'||!/^doc-[a-zA-Z0-9._-]{1,120}\.sscan$/.test(name))continue;
+    const id=name.slice(4,-6);
+    try{const doc=await readPhoneRecord(id);if(doc)records.set(id,doc);else errors++}catch(error){errors++;console.warn('Document niet leesbaar',error)}
+  }
+  return {records,errors}
+}
+async function listPhonePending(){
+  return transaction('readonly',(store,finish,fail)=>{
+    const request=store.getAllKeys();
+    request.onerror=()=>fail(request.error);
+    request.onsuccess=()=>{
+      const keys=request.result.filter(key=>typeof key==='string'&&key.startsWith(PHONE_PENDING)),records=[];
+      function next(){if(!keys.length){finish(records);return}get(store,keys.shift(),doc=>{if(validBackupRecord(doc))records.push(doc);next()},fail)}
+      next()
+    }
+  })
+}
+function stagePhone(doc){return transaction('readwrite',(store,finish)=>{store.put(doc,PHONE_PENDING+doc.id);finish(true)})}
+function unstagePhone(id){return transaction('readwrite',(store,finish)=>{store.delete(PHONE_PENDING+id);finish(true)})}
+// A previously interrupted write can be completed only when the file is
+// accessible again. Never overwrite a newer revision or resurrect a deletion.
+async function flushPhonePending(){
+  let records;
+  try{records=await listPhonePending()}catch{return}
+  for(const doc of records){
+    const old=await readPhoneRecord(doc.id);
+    if(!old||newer(old,doc)===doc&&!sameRevision(old,doc))await writePhoneRecord(doc);
+    try{await unstagePhone(doc.id)}catch{}
+  }
+}
+async function migratePhoneFolder(){
+  if(phoneConfig.migrated)return;
+  // Import legacy documents exactly once; a later restart uses the actual
+  // directory instead of resurrecting files from an obsolete browser copy.
+  let legacy=[];
+  try{legacy=await readBrowserDocuments()}catch(error){
+    // If the original storage is inaccessible, do not silently mark the
+    // migration finished. The connected physical folder is still readable.
+    phoneError='Oude browserdocumenten konden nog niet worden gecontroleerd.';return
+  }
+  const {records}=await readPhoneRecords();
+  for(const summary of legacy){
+    const previous=records.get(summary.id)||await readPhoneRecord(summary.id);
+    if(previous?.deleted||previous&&previous.updatedAt>=summary.updatedAt)continue;
+    const doc=await readBrowserDocument(summary.id);
+    if(!doc)throw Error('Een oud document kon niet worden gekopieerd.');
+    await writePhoneRecord(doc)
+  }
+  // Bring old intentional deletion markers along so selecting the same map
+  // after browser cleanup cannot bring back a removed scan.
+  for(const marker of readDeletionMarkers().values()){
+    const existing=records.get(marker.id);
+    if(existing&&!existing.deleted)await writePhoneRecord(marker)
+  }
+  phoneConfig={...phoneConfig,migrated:true};
+  if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.'
+}
+// This must start directly from a real click: the system picker and permission
+// dialog require transient user activation. A suggested Documents directory is
+// used; the app automatically creates its own child, not an arbitrary path.
+export async function connectPhoneFolder({choose=false}={}){
+  if(!supportsPhoneFolder())throw Error('Gebruik een recente versie van Chrome voor opslag in een documentmap.');
+  let handle;
+  try{
+    if(!choose&&phoneConfig?.handle&&!phoneReady&&typeof phoneConfig.handle.requestPermission==='function'){
+      const permission=await phoneConfig.handle.requestPermission({mode:'readwrite'});
+      if(permission!=='granted')throw Error('Toegang tot de documentmap is niet verleend.');
+      handle=phoneConfig.handle
+    }else{
+      const selected=await globalThis.showDirectoryPicker({id:'sumpel-scanner-documents',mode:'readwrite',startIn:'documents'});
+      handle=selected.name===PHONE_NAME?selected:await selected.getDirectoryHandle(PHONE_NAME,{create:true})
+    }
+    // Probe the chosen map before using it. Never write into a denied location.
+    if(await folderPermission(handle)!=='granted')throw Error('Toegang tot de documentmap is niet verleend.');
+    for await(const _entry of handle.entries()){break}
+    const probe='.sumpel-scanner-check-'+(crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));
+    let probeCreated=false;
+    try{
+      const file=await handle.getFileHandle(probe,{create:true});probeCreated=true;
+      if(typeof file.createWritable!=='function')throw Error('Deze browser kan niet in een telefoonmap schrijven. Gebruik een recente Chrome-versie.');
+      const writer=await file.createWritable();
+      try{await writer.write(new Blob(['ok']));await writer.close()}catch(error){try{await writer.abort()}catch{}throw error}
+      if((await file.getFile()).size!==2)throw Error('De documentmap is niet schrijfbaar.')
+    }finally{if(probeCreated)try{await handle.removeEntry(probe)}catch{}}
+  }catch(error){
+    if(error.name==='AbortError')return false;
+    throw error
+  }
+  // Once migrated, never resurrect old browser copies even if the user
+  // has explicitly removed the old folder and is now choosing a new one.
+  phoneConfig={handle,migrated:!!phoneConfig?.migrated};phoneChecked=true;phoneReady=true;phoneError='';
+  if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';
+  return true
+}
+function failedFolder(error){phoneReady=false;phoneError=error?.message||'De documentmap is niet toegankelijk.'}
+export async function readDocuments(){
+  if(!supportsPhoneFolder())return readBrowserDocuments();
+  await loadPhoneConfig();
+  if(!phoneConfig)return readBrowserDocuments(); // Existing scans stay visible until setup.
+  return phoneJob(async()=>{
+    if(!await checkFolder())return [];
+    try{
+      await migratePhoneFolder();
+      await flushPhonePending();
+      const {records,errors}=await readPhoneRecords(),result=[];
+      for(const doc of records.values()){
+        if(doc.deleted)continue;
+        const summary=documentSummary(doc);
+        // Detach thumbnail bytes from the on-disk file so a later atomic
+        // replacement cannot invalidate an object URL used by the overview.
+        if(summary.thumb instanceof Blob)summary.thumb=new Blob([await summary.thumb.arrayBuffer()],{type:summary.thumb.type});
+        result.push(summary)
+      }
+      reserve={available:true,complete:!errors,recovered:0,primary:true,missing:errors+(!phoneConfig.migrated?1:0),cleanupPending:false};
+      return result
+    }catch(error){failedFolder(error);throw error}
+  })
+}
+export async function readDocument(id){
+  if(!supportsPhoneFolder()||!phoneConfig)return readBrowserDocument(id);
+  await phoneQueue.catch(()=>{});
+  if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
+  const doc=await readPhoneRecord(id,{copy:true});
+  return doc&&!doc.deleted?doc:null
+}
+export function saveDocument(doc){
+  if(!supportsPhoneFolder())return saveBrowserDocument(doc);
+  const snapshot=structuredClone(doc);
+  return phoneJob(async()=>{
+    try{
+      if(!await checkFolder())throw Error('Verbind je documentmap om het document te bewaren.');
+      const previous=await readPhoneRecord(snapshot.id);
+      if(previous?.deleted)throw Error('Dit document is verwijderd.');
+      if(previous?.updatedAt>snapshot.updatedAt)throw Error('Het document is op een andere plaats gewijzigd.');
+      await writePhoneRecord(snapshot);
+      try{await unstagePhone(snapshot.id)}catch{}
+      return snapshot.id
+    }catch(error){
+      if(error.message!=='Dit document is verwijderd.'&&error.message!=='Het document is op een andere plaats gewijzigd.'){
+        try{await stagePhone(snapshot)}catch{}
+        failedFolder(error)
+      }
+      throw error
+    }
+  })
+}
+export function deleteStoredDocument(id){return deleteStoredDocuments([id])}
+export async function deleteStoredDocuments(ids){
+  if(!supportsPhoneFolder())return deleteBrowserDocuments(ids);
+  const unique=[...new Set(ids)];
+  const outcome=await phoneJob(async()=>{
+    if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
+    for(const id of unique){
+      const old=await readPhoneRecord(id);
+      // Replace the scan with a tiny payload-free deletion marker, so older
+      // stored copies cannot return. This only touches our own document file.
+      if(old&&!old.deleted)await writePhoneRecord({id,deleted:true,updatedAt:Math.max(Date.now(),old.updatedAt+1)});
+      try{await unstagePhone(id)}catch{}
+    }
+    return {ids:unique,complete:true}
+  });
+  // Once deletion is durable in the phone folder, clean any legacy copy.
+  try{const cleanup=await deleteBrowserDocuments(unique);outcome.complete=cleanup.complete}catch{outcome.complete=false}
+  return outcome
 }

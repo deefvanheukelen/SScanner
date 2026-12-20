@@ -123,3 +123,8 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .bulk-delete{color:var(--red);border-color:#e4a8ae}
 #exportGroupOptions select{width:100%;margin-bottom:6px}
 #exportGroupHint{font-size:14px;color:var(--muted)}
+
+#phoneFolderSetup{margin:0 0 16px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+#phoneFolderSetup strong{display:block;font-size:17px}
+#phoneFolderSetup p{margin:6px 0 14px;line-height:1.4}
+#phoneFolderSettings p{margin-bottom:8px}

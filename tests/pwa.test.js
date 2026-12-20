@@ -80,7 +80,7 @@ test('Page grip is in the leftmost dedicated grid column, PDF includes all three
   assert.match(css,/\.page-sortable \.page-info\{grid-column:3;grid-row:1\}/);
   assert.match(css,/\.selection-check\{display:grid;place-items:center;[^}]*padding:0;/);
   assert.match(css,/\.selection-check svg\{display:block;width:20px;height:20px;/);
-  assert.match(html,/<symbol id="i-pdf"[^>]*>[\s\S]*?<text[^>]*>PDF<\/text><\/g><\/symbol>/);
+  assert.match(html,/<symbol id="i-pdf"[^>]*>[\s\S]*?<text[^>]*>[\s\S]*?>PDF<\/tspan><\/text><\/g><\/symbol>/);
 });
 
 test('The supplied PDF artwork is reused for every PDF action and the all-pages label is not duplicated',async()=>{
@@ -91,7 +91,7 @@ test('The supplied PDF artwork is reused for every PDF action and the all-pages 
   const paths=[...svg.matchAll(/\bd="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(paths.length,2);
   for(const d of paths)assert.ok(icon.includes('d="'+d+'"'));
-  assert.ok(icon.includes('>PDF</text>'));
+  assert.ok(icon.includes('>PDF</tspan>'));
   const all=html.match(/<button id="exportButton"[^>]*>[\s\S]*?<\/button>/)[0];
   assert.match(all,/<use href="#i-pdf"\/><\/svg>Alle<\/button>/);
   assert.match(all,/aria-label="Alle pagina’s exporteren als PDF"/);

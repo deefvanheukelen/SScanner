@@ -2,9 +2,9 @@
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg
-   width="32.416626mm"
-   height="35.338024mm"
-   viewBox="0 0 32.416626 35.338024"
+   width="25.12941mm"
+   height="32.892876mm"
+   viewBox="0 0 25.12941 32.892876"
    version="1.1"
    id="svg1"
    xml:space="preserve"
@@ -23,8 +23,8 @@
      inkscape:document-units="mm"><inkscape:page
        x="0"
        y="0"
-       width="32.416626"
-       height="35.338024"
+       width="25.12941"
+       height="32.892876"
        id="page2"
        margin="0"
        bleed="0" /></sodipodi:namedview><defs
@@ -32,22 +32,27 @@
      inkscape:label="Laag 1"
      inkscape:groupmode="layer"
      id="layer1"
-     transform="translate(-569.91956,-141.96518)"><path
-       id="rect20"
-       style="opacity:1;fill:none;stroke:#445500;stroke-width:1.183;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;paint-order:stroke fill markers"
-       d="m 598.86164,152.88926 0.0129,-4.28128 -5.89525,-6.05131 -19.6572,0.17984 c -0.14501,0 -0.262,0.0712 -0.262,0.15916 v 9.99359 m 0,15.48633 v 8.17746 c 0,0.088 0.11699,0.15864 0.262,0.15864 h 25.21862 c 0.14501,0 0.26177,-0.0706 0.262,-0.15864 l 0.0232,-8.17746"
-       sodipodi:nodetypes="ccccsccssscc" /><path
-       id="rect21"
-       style="opacity:1;fill:none;stroke:#445500;stroke-width:1.183;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;paint-order:stroke fill markers"
-       d="m 593.08981,142.76924 5.71529,5.8181 c 0.0617,0.0628 -0.11674,0.15892 -0.26174,0.15892 h -5.45355 c -0.145,0 -0.26173,-0.0709 -0.26173,-0.15892 v -5.65918 c 0,-0.088 0.16012,-0.26236 0.26173,-0.15892 z"
-       sodipodi:nodetypes="sssssss" /><text
+     transform="translate(-573.40257,-143.18774)"><g
+       id="g22"
+       transform="matrix(0.93080698,0,0,0.93080698,40.544846,11.04557)"><path
+         id="rect20"
+         style="opacity:1;fill:none;stroke:#445500;stroke-width:1.183;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;paint-order:stroke fill markers"
+         d="m 598.86164,152.88926 0.0129,-4.28128 -5.89525,-6.05131 -19.6572,0.17984 c -0.14501,0 -0.262,0.0712 -0.262,0.15916 v 9.99359 m 0,15.48633 v 8.17746 c 0,0.088 0.11699,0.15864 0.262,0.15864 h 25.21862 c 0.14501,0 0.26177,-0.0706 0.262,-0.15864 l 0.0232,-8.17746"
+         sodipodi:nodetypes="ccccsccssscc"
+         inkscape:export-filename="pdf.svg"
+         inkscape:export-xdpi="96"
+         inkscape:export-ydpi="96" /><path
+         id="rect21"
+         style="opacity:1;fill:none;stroke:#445500;stroke-width:1.183;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;paint-order:stroke fill markers"
+         d="m 593.08981,142.76924 5.71529,5.8181 c 0.0617,0.0628 -0.11674,0.15892 -0.26174,0.15892 h -5.45355 c -0.145,0 -0.26173,-0.0709 -0.26173,-0.15892 v -5.65918 c 0,-0.088 0.16012,-0.26236 0.26173,-0.15892 z"
+         sodipodi:nodetypes="sssssss" /></g><text
        xml:space="preserve"
-       style="font-weight:bold;font-size:17.235px;line-height:39.2585px;font-family:Arial;-inkscape-font-specification:'Arial Bold';text-align:center;letter-spacing:0px;word-spacing:0px;writing-mode:lr-tb;direction:ltr;text-anchor:middle;opacity:1;fill:#445500;fill-opacity:1;stroke:none;stroke-width:2.69619;stroke-linecap:round;stroke-linejoin:round;paint-order:stroke fill markers"
-       x="585.90063"
-       y="167.02289"
+       style="font-weight:bold;font-size:11.9214px;line-height:27.1551px;font-family:Arial;-inkscape-font-specification:'Arial Bold';text-align:center;letter-spacing:0px;word-spacing:0px;writing-mode:lr-tb;direction:ltr;text-anchor:middle;opacity:1;fill:#445500;fill-opacity:1;stroke:none;stroke-width:1.86495;stroke-linecap:round;stroke-linejoin:round;paint-order:stroke fill markers"
+       x="585.9707"
+       y="165.12111"
        id="text21"><tspan
          sodipodi:role="line"
          id="tspan21"
-         style="fill:#445500;stroke:none;stroke-width:2.69619"
-         x="585.90063"
-         y="167.02289">PDF</tspan></text></g></svg>
+         style="fill:#445500;stroke:none;stroke-width:1.86495"
+         x="585.9707"
+         y="165.12111">PDF</tspan></text></g></svg>

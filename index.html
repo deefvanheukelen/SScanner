@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.25">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.25">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.25">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.26">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.26">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.26">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -141,6 +141,11 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 #exportGroupOptions select{width:100%;margin-bottom:6px}
 #exportGroupHint{font-size:14px;color:var(--muted)}
 
+#phoneFolderSetup{margin:0 0 16px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+#phoneFolderSetup strong{display:block;font-size:17px}
+#phoneFolderSetup p{margin:6px 0 14px;line-height:1.4}
+#phoneFolderSettings p{margin-bottom:8px}
+
 </style>
   <!-- SUMPel-CSS-END -->
   <style>
@@ -173,7 +178,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.25" alt="" width="36" height="36"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.26" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -186,6 +191,11 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
         <div id="documentSelectionTools" class="selection-tools" hidden><button id="selectAllDocuments" class="button secondary" type="button">Alles selecteren</button><button id="deselectAllDocuments" class="button secondary" type="button" hidden>Alles deselecteren</button></div>
         <div id="documentsStorageWarning" class="notice" hidden>Lokale opslag is niet beschikbaar. Je documenten kunnen tijdelijk onzichtbaar zijn. Sumpel probeert de opslag automatisch opnieuw te openen. Exporteer niet-bewaarde scans voordat je de app sluit.</div>
         <p id="documentsLoading" class="notice" role="status">Documenten laden…</p>
+        <div id="phoneFolderSetup" class="notice" hidden>
+          <strong id="phoneFolderTitle">Documentmap instellen</strong>
+          <p id="phoneFolderText">Kies Documenten. Sumpel Scanner maakt automatisch zijn eigen map en bewaart je scans op je telefoon.</p>
+          <button id="connectPhoneFolder" type="button" class="button primary full"><svg><use href="#i-pages"/></svg>Documentmap instellen</button>
+        </div>
         <div id="documentsEmpty" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-pages"/></svg></div><h2>Nog geen documenten</h2><p>Maak een nieuw document om te beginnen met scannen.</p></div><p id="recoveryNotice" class="notice" role="status" hidden></p>
         <div id="documentList" class="page-list document-list" aria-label="Opgeslagen documenten"></div>
       </div>
@@ -264,7 +274,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <label class="switch-row"><span><strong>Automatische opname</strong><small>Neem een foto bij stabiele paginaranden.</small></span><input id="autoSetting" type="checkbox" role="switch"></label>
     <label for="defaultFilter">Standaardfilter</label><select id="defaultFilter"><option value="auto">Automatisch verbeteren</option><option value="color">Origineel</option><option value="gray">Grijswaarden</option><option value="bw">Zwart-wit</option></select>
     <label for="defaultPaper">Standaardformaat na uitsnijden</label><select id="defaultPaper" class="" aria-label="Standaard paginaformaat"><option value="a0">A0</option><option value="a1">A1</option><option value="a2">A2</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="a6">A6</option><option value="original" selected>Origineel</option></select><button id="installButton" class="button secondary full" hidden><svg><use href="#i-download"/></svg>App installeren</button>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.25</p>
+    <hr><div id="phoneFolderSettings" hidden><label>Documentmap</label><p id="phoneFolderStatus" class="small-text"></p><button id="choosePhoneFolder" type="button" class="button secondary full" hidden>Documentmap opnieuw kiezen</button></div><p class="small-text app-settings-version">Sumpel Scanner v0.1.26</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -1140,7 +1150,7 @@ return {encodeBackup,decodeBackup,validBackupRecord,mirrorDirectory,writeMirror,
 })();
 
 const __storage=(()=>{
-const {readMirrors,readMirror,writeMirror,validBackupRecord,eraseMirrors}=__backup;
+const {readMirrors,readMirror,writeMirror,validBackupRecord,eraseMirrors,encodeBackup,decodeBackup}=__backup;
 // Documents are stored independently, with a small thumbnail index for fast
 // startup. Keep the existing database/store so older scans migrate atomically.
 const DB='sumpel-scan',STORE='draft',INDEX='documents-index',PREFIX='document:',LEGACY='current',DELETED='deleted-documents';
@@ -1317,7 +1327,7 @@ async function safeMirror(record){
 // Reconcile the original database and an independent reserve directory before
 // showing the library. Recover missing records, use the latest revision, and
 // respect deletions in either store instead of resurrecting deleted scans.
-function readDocuments(){
+function readBrowserDocuments(){
   return queue(async()=>{
     let primary=null,primaryError=null,backups={available:false,records:[],errors:0};
     try{primary=await readPrimaryState()}catch(error){primaryError=error}
@@ -1372,7 +1382,7 @@ function readDocuments(){
     return result
   })
 }
-async function readDocument(id){
+async function readBrowserDocument(id){
   await chain.catch(()=>{});
   if(readDeletionMarkers().has(id))return null;
   if(mirrorPreferred.has(id)){
@@ -1384,7 +1394,7 @@ async function readDocument(id){
   if(error)throw error;
   return null
 }
-function saveDocument(doc){
+function saveBrowserDocument(doc){
   const snapshot=structuredClone(doc);
   return queue(async()=>{
     if(readDeletionMarkers().has(snapshot.id))throw Error('Dit document is verwijderd.');
@@ -1399,8 +1409,7 @@ function saveDocument(doc){
     return snapshot.id
   })
 }
-function deleteStoredDocument(id){return deleteStoredDocuments([id])}
-function deleteStoredDocuments(ids){
+function deleteBrowserDocuments(ids){
   const unique=[...new Set(ids)];
   return queue(async()=>{
     const records=[];
@@ -1424,7 +1433,242 @@ function deleteStoredDocuments(ids){
   })
 }
 
-return {storageReport,documentSummary,protectStorage,readDocuments,readDocument,saveDocument,deleteStoredDocument,deleteStoredDocuments};
+
+// Actual device storage: a user-visible Documents/Sumpel Scanner directory,
+// not OPFS or a Cache Storage location. Only its access handle is remembered
+// in the browser. The folder contents are authoritative once linked.
+const PHONE_CONFIG='phone-folder-v1',PHONE_PENDING='phone-pending:',PHONE_NAME='Sumpel Scanner';
+let phoneConfig=null,phoneChecked=false,phoneReady=false,phoneError='',phoneRemembered=false,phoneQueue=Promise.resolve();
+function supportsPhoneFolder(){return typeof globalThis.showDirectoryPicker==='function'}
+function phoneFolderStatus(){return {supported:supportsPhoneFolder(),linked:!!phoneConfig,ready:phoneReady,name:phoneConfig?.handle?.name||PHONE_NAME,error:phoneError}}
+function phoneJob(fn){const job=phoneQueue.catch(()=>{}).then(fn);phoneQueue=job;return job}
+function getConfig(){return transaction('readonly',(store,finish,fail)=>get(store,PHONE_CONFIG,finish,fail))}
+function putConfig(config){return transaction('readwrite',(store,finish)=>{store.put(config,PHONE_CONFIG);finish(true)})}
+function phoneKey(id){if(!/^[a-zA-Z0-9._-]{1,120}$/.test(id))throw Error('Ongeldig document-ID.');return 'doc-'+id+'.sscan'}
+async function loadPhoneConfig(){
+  if(!supportsPhoneFolder()||phoneChecked)return;
+  try{const config=await getConfig();if(config?.handle?.kind==='directory'){phoneConfig=config;phoneRemembered=true}phoneChecked=true}
+  catch(error){phoneError='De koppeling kon niet worden onthouden.'}
+}
+async function rememberPhoneConfig(){
+  try{await putConfig(phoneConfig);phoneRemembered=true;return true}catch(error){phoneRemembered=false;console.warn('Documentmap is niet onthouden',error);return false}
+}
+async function folderPermission(handle){
+  return typeof handle.queryPermission==='function'?await handle.queryPermission({mode:'readwrite'}):'granted'
+}
+async function checkFolder(){
+  if(!phoneConfig){phoneReady=false;return false}
+  try{
+    if(await folderPermission(phoneConfig.handle)!=='granted'){
+      phoneReady=false;phoneError='Geef opnieuw toegang tot je documentmap.';return false
+    }
+    phoneReady=true;phoneError=phoneRemembered?'':'Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';return true
+  }catch(error){phoneReady=false;phoneError='De documentmap is niet toegankelijk.';return false}
+}
+async function readPhoneRecord(id,{copy=false}={}){
+  let handle;
+  try{handle=await phoneConfig.handle.getFileHandle(phoneKey(id))}
+  catch(error){if(error.name==='NotFoundError')return null;throw error}
+  const file=await handle.getFile(),input=copy?new Blob([await file.arrayBuffer()],{type:file.type}):file;
+  const records=await decodeBackup(input);
+  if(records.length!==1||!validBackupRecord(records[0])||records[0].id!==id)throw Error('Een bestand in de documentmap is beschadigd.');
+  return records[0]
+}
+async function writePhoneRecord(doc){
+  if(!validBackupRecord(doc))throw Error('Ongeldig document.');
+  const dir=phoneConfig.handle,name=phoneKey(doc.id),payload=encodeBackup([doc]);
+  let handle,created=false;
+  try{handle=await dir.getFileHandle(name)}catch(error){
+    if(error.name!=='NotFoundError')throw error;
+    handle=await dir.getFileHandle(name,{create:true});created=true
+  }
+  let writable;
+  try{
+    if(typeof handle.createWritable!=='function')throw Error('Deze browser kan niet in de documentmap schrijven.');
+    writable=await handle.createWritable();
+    await writable.write(payload);await writable.close();
+    const saved=await handle.getFile();
+    if(saved.size!==payload.size)throw Error('Bestand niet volledig opgeslagen.');
+    const check=await decodeBackup(saved);
+    if(check.length!==1||!validBackupRecord(check[0])||check[0].id!==doc.id||!sameRevision(check[0],doc))throw Error('Document kon niet worden gecontroleerd.');
+  }catch(error){
+    try{await writable?.abort()}catch{}
+    // A failed new file may be left behind as an empty placeholder; do not
+    // remove a previous successfully committed file.
+    if(created)try{if((await handle.getFile()).size===0)await dir.removeEntry(name)}catch{}
+    throw error
+  }
+}
+async function readPhoneRecords(){
+  const records=new Map();let errors=0;
+  for await(const [name,handle] of phoneConfig.handle.entries()){
+    if(handle.kind!=='file'||!/^doc-[a-zA-Z0-9._-]{1,120}\.sscan$/.test(name))continue;
+    const id=name.slice(4,-6);
+    try{const doc=await readPhoneRecord(id);if(doc)records.set(id,doc);else errors++}catch(error){errors++;console.warn('Document niet leesbaar',error)}
+  }
+  return {records,errors}
+}
+async function listPhonePending(){
+  return transaction('readonly',(store,finish,fail)=>{
+    const request=store.getAllKeys();
+    request.onerror=()=>fail(request.error);
+    request.onsuccess=()=>{
+      const keys=request.result.filter(key=>typeof key==='string'&&key.startsWith(PHONE_PENDING)),records=[];
+      function next(){if(!keys.length){finish(records);return}get(store,keys.shift(),doc=>{if(validBackupRecord(doc))records.push(doc);next()},fail)}
+      next()
+    }
+  })
+}
+function stagePhone(doc){return transaction('readwrite',(store,finish)=>{store.put(doc,PHONE_PENDING+doc.id);finish(true)})}
+function unstagePhone(id){return transaction('readwrite',(store,finish)=>{store.delete(PHONE_PENDING+id);finish(true)})}
+// A previously interrupted write can be completed only when the file is
+// accessible again. Never overwrite a newer revision or resurrect a deletion.
+async function flushPhonePending(){
+  let records;
+  try{records=await listPhonePending()}catch{return}
+  for(const doc of records){
+    const old=await readPhoneRecord(doc.id);
+    if(!old||newer(old,doc)===doc&&!sameRevision(old,doc))await writePhoneRecord(doc);
+    try{await unstagePhone(doc.id)}catch{}
+  }
+}
+async function migratePhoneFolder(){
+  if(phoneConfig.migrated)return;
+  // Import legacy documents exactly once; a later restart uses the actual
+  // directory instead of resurrecting files from an obsolete browser copy.
+  let legacy=[];
+  try{legacy=await readBrowserDocuments()}catch(error){
+    // If the original storage is inaccessible, do not silently mark the
+    // migration finished. The connected physical folder is still readable.
+    phoneError='Oude browserdocumenten konden nog niet worden gecontroleerd.';return
+  }
+  const {records}=await readPhoneRecords();
+  for(const summary of legacy){
+    const previous=records.get(summary.id)||await readPhoneRecord(summary.id);
+    if(previous?.deleted||previous&&previous.updatedAt>=summary.updatedAt)continue;
+    const doc=await readBrowserDocument(summary.id);
+    if(!doc)throw Error('Een oud document kon niet worden gekopieerd.');
+    await writePhoneRecord(doc)
+  }
+  // Bring old intentional deletion markers along so selecting the same map
+  // after browser cleanup cannot bring back a removed scan.
+  for(const marker of readDeletionMarkers().values()){
+    const existing=records.get(marker.id);
+    if(existing&&!existing.deleted)await writePhoneRecord(marker)
+  }
+  phoneConfig={...phoneConfig,migrated:true};
+  if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.'
+}
+// This must start directly from a real click: the system picker and permission
+// dialog require transient user activation. A suggested Documents directory is
+// used; the app automatically creates its own child, not an arbitrary path.
+async function connectPhoneFolder({choose=false}={}){
+  if(!supportsPhoneFolder())throw Error('Gebruik een recente versie van Chrome voor opslag in een documentmap.');
+  let handle;
+  try{
+    if(!choose&&phoneConfig?.handle&&!phoneReady&&typeof phoneConfig.handle.requestPermission==='function'){
+      const permission=await phoneConfig.handle.requestPermission({mode:'readwrite'});
+      if(permission!=='granted')throw Error('Toegang tot de documentmap is niet verleend.');
+      handle=phoneConfig.handle
+    }else{
+      const selected=await globalThis.showDirectoryPicker({id:'sumpel-scanner-documents',mode:'readwrite',startIn:'documents'});
+      handle=selected.name===PHONE_NAME?selected:await selected.getDirectoryHandle(PHONE_NAME,{create:true})
+    }
+    // Probe the chosen map before using it. Never write into a denied location.
+    if(await folderPermission(handle)!=='granted')throw Error('Toegang tot de documentmap is niet verleend.');
+    for await(const _entry of handle.entries()){break}
+    const probe='.sumpel-scanner-check-'+(crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));
+    let probeCreated=false;
+    try{
+      const file=await handle.getFileHandle(probe,{create:true});probeCreated=true;
+      if(typeof file.createWritable!=='function')throw Error('Deze browser kan niet in een telefoonmap schrijven. Gebruik een recente Chrome-versie.');
+      const writer=await file.createWritable();
+      try{await writer.write(new Blob(['ok']));await writer.close()}catch(error){try{await writer.abort()}catch{}throw error}
+      if((await file.getFile()).size!==2)throw Error('De documentmap is niet schrijfbaar.')
+    }finally{if(probeCreated)try{await handle.removeEntry(probe)}catch{}}
+  }catch(error){
+    if(error.name==='AbortError')return false;
+    throw error
+  }
+  // Once migrated, never resurrect old browser copies even if the user
+  // has explicitly removed the old folder and is now choosing a new one.
+  phoneConfig={handle,migrated:!!phoneConfig?.migrated};phoneChecked=true;phoneReady=true;phoneError='';
+  if(!await rememberPhoneConfig())phoneError='Map verbonden voor deze sessie. De browser kon de koppeling niet onthouden.';
+  return true
+}
+function failedFolder(error){phoneReady=false;phoneError=error?.message||'De documentmap is niet toegankelijk.'}
+async function readDocuments(){
+  if(!supportsPhoneFolder())return readBrowserDocuments();
+  await loadPhoneConfig();
+  if(!phoneConfig)return readBrowserDocuments(); // Existing scans stay visible until setup.
+  return phoneJob(async()=>{
+    if(!await checkFolder())return [];
+    try{
+      await migratePhoneFolder();
+      await flushPhonePending();
+      const {records,errors}=await readPhoneRecords(),result=[];
+      for(const doc of records.values()){
+        if(doc.deleted)continue;
+        const summary=documentSummary(doc);
+        // Detach thumbnail bytes from the on-disk file so a later atomic
+        // replacement cannot invalidate an object URL used by the overview.
+        if(summary.thumb instanceof Blob)summary.thumb=new Blob([await summary.thumb.arrayBuffer()],{type:summary.thumb.type});
+        result.push(summary)
+      }
+      reserve={available:true,complete:!errors,recovered:0,primary:true,missing:errors+(!phoneConfig.migrated?1:0),cleanupPending:false};
+      return result
+    }catch(error){failedFolder(error);throw error}
+  })
+}
+async function readDocument(id){
+  if(!supportsPhoneFolder()||!phoneConfig)return readBrowserDocument(id);
+  await phoneQueue.catch(()=>{});
+  if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
+  const doc=await readPhoneRecord(id,{copy:true});
+  return doc&&!doc.deleted?doc:null
+}
+function saveDocument(doc){
+  if(!supportsPhoneFolder())return saveBrowserDocument(doc);
+  const snapshot=structuredClone(doc);
+  return phoneJob(async()=>{
+    try{
+      if(!await checkFolder())throw Error('Verbind je documentmap om het document te bewaren.');
+      const previous=await readPhoneRecord(snapshot.id);
+      if(previous?.deleted)throw Error('Dit document is verwijderd.');
+      if(previous?.updatedAt>snapshot.updatedAt)throw Error('Het document is op een andere plaats gewijzigd.');
+      await writePhoneRecord(snapshot);
+      try{await unstagePhone(snapshot.id)}catch{}
+      return snapshot.id
+    }catch(error){
+      if(error.message!=='Dit document is verwijderd.'&&error.message!=='Het document is op een andere plaats gewijzigd.'){
+        try{await stagePhone(snapshot)}catch{}
+        failedFolder(error)
+      }
+      throw error
+    }
+  })
+}
+function deleteStoredDocument(id){return deleteStoredDocuments([id])}
+async function deleteStoredDocuments(ids){
+  if(!supportsPhoneFolder())return deleteBrowserDocuments(ids);
+  const unique=[...new Set(ids)];
+  const outcome=await phoneJob(async()=>{
+    if(!await checkFolder())throw Error('Verbind je documentmap opnieuw.');
+    for(const id of unique){
+      const old=await readPhoneRecord(id);
+      // Replace the scan with a tiny payload-free deletion marker, so older
+      // stored copies cannot return. This only touches our own document file.
+      if(old&&!old.deleted)await writePhoneRecord({id,deleted:true,updatedAt:Math.max(Date.now(),old.updatedAt+1)});
+      try{await unstagePhone(id)}catch{}
+    }
+    return {ids:unique,complete:true}
+  });
+  // Once deletion is durable in the phone folder, clean any legacy copy.
+  try{const cleanup=await deleteBrowserDocuments(unique);outcome.complete=cleanup.complete}catch{outcome.complete=false}
+  return outcome
+}
+
+return {storageReport,documentSummary,protectStorage,phoneFolderStatus,connectPhoneFolder,readDocuments,readDocument,saveDocument,deleteStoredDocument,deleteStoredDocuments};
 })();
 
 const __pdf=(()=>{
@@ -2121,7 +2365,7 @@ const {CameraScanner,cameraErrorMessage}=__camera;
 const {CropEditor,PageSwipeViewer}=__crop_editor;
 const {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter}=__vision;
 const {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource}=__images;
-const {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage,storageReport}=__storage;
+const {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage,storageReport,phoneFolderStatus,connectPhoneFolder}=__storage;
 const {exportPdf,safeName,downloadBlob,QUALITY}=__pdf;
 const {zipFiles}=__zip;
 const {PageReorder}=__page_order;
@@ -2130,7 +2374,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.25';
+const APP_VERSION='0.1.26';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -2197,7 +2441,7 @@ async function recoverStorage({retry=false}={}){
 // A missing database or an unfinished cleanup is retried in the foreground,
 // without asking the user to restore anything or hunting through settings.
 let storageRetryTimer=null,storageRetryDelay=5000;
-function needsStorageRetry(){const report=storageReport();return !storageAvailable||report.missing>0||report.cleanupPending}
+function needsStorageRetry(){if(folderRequired())return false;const report=storageReport();return !storageAvailable||report.missing>0||report.cleanupPending}
 function canRetryStorage(){return !storageLoading&&!working&&!document.hidden&&state.screen==='documents'&&!documentSelectionMode&&
   !$('settingsDialog').open&&!$('confirmDialog').open&&!$('renameDocumentDialog').open&&!reloading}
 function scheduleStorageRetry(){
@@ -2240,7 +2484,7 @@ function saveDocumentSnapshot(doc){
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
     applyPendingUpdate();return true
-  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
+  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message(phoneFolderStatus().supported?'Document niet in de telefoonmap bewaard. Ga terug naar Documenten en verbind de map opnieuw.':'Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
   if(!state.activeId)return Promise.resolve(false);
@@ -2258,7 +2502,7 @@ function documentCount(n){return n===1?'1 document':n+' documenten'}
 function syncSelection(kind){
   const docs=kind==='document',mode=docs?documentSelectionMode:pageSelectionMode,selected=docs?selectedDocuments:selectedPages,items=docs?state.documents:state.pages;
   const suffix=docs?'Documents':'Pages',count=docs?'documentCount':'pageCount';
-  $(count).textContent=mode?selected.size+' geselecteerd':docs?documentCount(items.length):plural(items.length);
+  $(count).textContent=mode?selected.size+' geselecteerd':docs?(folderRequired()&&!items.length?'Niet verbonden':documentCount(items.length)):plural(items.length);
   $('select'+suffix).hidden=!items.length;
   $('select'+suffix).textContent=mode?'Klaar':'Selecteren';
   $('select'+suffix).setAttribute('aria-pressed',String(mode));
@@ -2317,12 +2561,42 @@ $('selectAllDocuments').onclick=()=>selectAll('document');
 $('selectAllPages').onclick=()=>selectAll('page');
 $('deselectAllDocuments').onclick=()=>deselectAll('document');
 $('deselectAllPages').onclick=()=>deselectAll('page');
+function folderRequired(){const status=phoneFolderStatus();return status.supported&&!status.ready}
+function renderPhoneFolder(){
+  const status=phoneFolderStatus();
+  const needs=status.supported&&!status.ready&&!storageLoading;
+  $('phoneFolderSetup').hidden=storageLoading||status.supported&&status.ready;
+  $('phoneFolderTitle').textContent=!status.supported?'Documentmap niet ondersteund':status.linked?'Documentmap opnieuw verbinden':'Documentmap instellen';
+  $('phoneFolderText').textContent=!status.supported?'Deze browser kan geen bestanden buiten de browseropslag bewaren. Gebruik een recente versie van Chrome op Android.':status.linked?'Geef toegang tot je bestaande map. Je bestanden blijven op je toestel.':'Kies Documenten en geef toegang. Sumpel Scanner maakt automatisch zijn eigen map. Heb je al een Sumpel Scanner-map? Kies diezelfde map.';
+  if(status.error&&status.supported)$('phoneFolderText').textContent+=' '+status.error;
+  $('connectPhoneFolder').hidden=!status.supported;
+  $('connectPhoneFolder').textContent=status.linked?'Map verbinden':'Documentmap instellen';
+  $('phoneFolderSettings').hidden=!status.supported;
+  $('phoneFolderStatus').textContent=status.ready?'Op dit toestel: '+status.name+(status.error?' · '+status.error:''):status.linked?'Niet verbonden':'Nog niet ingesteld';
+  $('choosePhoneFolder').hidden=status.ready||!status.linked;
+  $('newDocument').disabled=storageLoading||needs;
+}
+function chooseFolder(choose=false){
+  if(working||storageLoading)return;
+  // The actual picker call starts in this click handler, before any await.
+  return task('Documentmap verbinden…',async()=>{
+    try{
+      const connected=await connectPhoneFolder({choose});
+      if(!connected)return;
+      if($('settingsDialog').open)$('settingsDialog').close();
+      await recoverStorage();
+    }catch(error){message(error.message||'Documentmap niet bereikbaar.')}
+    finally{renderDocuments();scheduleStorageRetry()}
+  })
+}
+$('connectPhoneFolder').onclick=()=>chooseFolder();
+$('choosePhoneFolder').onclick=()=>chooseFolder(true);
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
-  $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0;
+  renderPhoneFolder();$('documentCount').textContent=folderRequired()&&!state.documents.length?'Niet verbonden':documentCount(state.documents.length);
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0||folderRequired();
   $('documentsLoading').hidden=!storageLoading;
-  $('documentsStorageWarning').hidden=storageAvailable;
+  $('documentsStorageWarning').hidden=storageAvailable||folderRequired();
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
     const card=document.createElement('article');card.className='document-card';
     const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',documentName(doc)+' openen');
@@ -2337,7 +2611,7 @@ function renderDocuments(){
     const title=document.createElement('h3');title.textContent=documentName(doc);
     const sub=document.createElement('p');sub.textContent=plural(doc.pageCount);open.append(title,sub);if(!documentSelectionMode)open.addEventListener('click',()=>openSavedDocument(doc.id));
     const actions=document.createElement('div');actions.className='page-buttons';
-    actions.append(pageButton(documentName(doc)+' hernoemen','edit',()=>renameSavedDocument(doc.id)),pageButton(documentName(doc)+' exporteren als PDF','pdf',()=>exportSavedDocument(doc.id),!doc.pageCount,'pdf-action'),pageButton(documentName(doc)+' verwijderen','trash',()=>removeSavedDocument(doc.id),false,'delete'));
+    actions.append(pageButton(documentName(doc)+' hernoemen','edit',()=>renameSavedDocument(doc.id),folderRequired()),pageButton(documentName(doc)+' exporteren als PDF','pdf',()=>exportSavedDocument(doc.id),!doc.pageCount,'pdf-action'),pageButton(documentName(doc)+' verwijderen','trash',()=>removeSavedDocument(doc.id),folderRequired(),'delete'));
     details.append(open);if(!documentSelectionMode)details.append(actions);card.append(thumb,details);
     if(documentSelectionMode)selectableCard(card,'document',doc.id,documentName(doc),thumb,open);
     list.append(card)
@@ -2357,11 +2631,12 @@ function openDocument(doc){
   invalidatePdf();state.exportPages=[];state.exportDocuments=[];show('home')
 }
 function openSavedDocument(id){
+  if(folderRequired()){message('Verbind eerst je documentmap.');return}
   requestStorageProtection();
   return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
 }
 function newDocument(){
-  if(working)return;
+  if(working||folderRequired())return;
   requestStorageProtection();
   openDocument({id:crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2),name:'',pages:[]})
 }
@@ -2371,7 +2646,7 @@ function returnToDocuments(){
   state.activeId=null;state.name='';state.pages=[];state.exportPages=[];state.exportDocuments=[];invalidatePdf();show('documents')
 }
 function renameSavedDocument(id){
-  if(working)return;
+  if(working||folderRequired())return;
   const doc=state.documents.find(d=>d.id===id);if(!doc)return;
   armBackHistory();renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
 }
@@ -2390,7 +2665,7 @@ $('renameDocumentForm').addEventListener('submit',ev=>{
 });
 async function removeSavedDocument(id){return removeDocuments([id])}
 async function removeDocuments(ids){
-  if(working)return;
+  if(working||folderRequired())return;
   const docs=state.documents.filter(d=>ids.includes(d.id));if(!docs.length)return;
   const n=docs.length,one=n===1,description=one?'Wil je “'+documentName(docs[0])+'”, inclusief '+plural(docs[0].pageCount)+', verwijderen?':'Wil je '+n+' documenten en alle bijbehorende pagina’s verwijderen?';
   if(!await confirm(one?'Document verwijderen?':'Documenten verwijderen?',description))return;
@@ -2815,7 +3090,7 @@ $('sharePdf').onclick=async()=>{
     else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{renderPhoneFolder();armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
@@ -2855,7 +3130,7 @@ if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventLis
   if(previousController){updatePending=true;applyPendingUpdate()}
   previousController=!!navigator.serviceWorker.controller
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&(!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&!folderRequired()&&(phoneFolderStatus().linked||!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){
@@ -2866,7 +3141,7 @@ async function init(){
   }catch(error){storageFailed(error)}
   storageLoading=false;
   scheduleStorageRetry();
-  show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
+  show('documents');$('scanButton').disabled=false;$('importButton').disabled=false;
   requestStorageProtection();syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{appRegistration=reg;checkAppUpdate()}).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }

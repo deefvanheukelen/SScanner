@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.25
+# Sumpel Scanner — versie 0.1.26
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,14 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.26 — echte documentmap
+
+- De File System Access API bewaart volledige, bewerkbare scans in de door de gebruiker toegekende map. De app stelt Documenten voor en maakt daar automatisch de submap Sumpel Scanner aan. De bestanden hebben het verliesvrije .sscan-formaat; PDF-export blijft ongewijzigd.
+- Eénmalige mapkeuze en lees-/schrijftoestemming via het systeem zijn nodig. De mapkoppeling wordt in IndexedDB onthouden; bij normale updates blijft deze behouden. Na wissen van sitegegevens moet dezelfde map opnieuw worden gekoppeld, maar de bestanden buiten de browser blijven bestaan.
+- Oude lokale scans worden eenmalig gekopieerd zonder nieuwere bestanden te overschrijven. Zodra de map gekoppeld is, bepaalt de fysieke map het overzicht. Verwijdermarkeringen verhinderen herstel van oude verwijderde scans.
+- Bij tijdelijke schrijffouten wordt een wijziging waar mogelijk in de browser klaargezet en na herverbinden veilig verwerkt. Zonder maptoegang kunnen geen nieuwe scans worden gemaakt wanneer de browser maptoegang ondersteunt.
+- Browsers zonder File System Access API blijven de vorige browseropslag gebruiken met een duidelijke waarschuwing. Gebruik een recente Chrome-versie op Android. De systeemmapkiezer kan niet automatisch worden overgeslagen.
 
 ## Wijzigingen 0.1.25
 

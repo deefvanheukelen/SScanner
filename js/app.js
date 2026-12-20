@@ -2,7 +2,7 @@ import {CameraScanner,cameraErrorMessage} from './camera.js';
 import {CropEditor,PageSwipeViewer} from './crop-editor.js';
 import {fullQuad,validQuad,normalizePaper,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp,requiresRefilter} from './vision.js';
 import {canvasBlob,imageFromBlob,detect,cropPreview,filter,rotate,drawScaled,PREVIEW_SIDE,SOURCE_SIDE,decodeSource} from './images.js';
-import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage,storageReport} from './storage.js';
+import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSummary,protectStorage,storageReport,phoneFolderStatus,connectPhoneFolder} from './storage.js';
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 import {zipFiles} from './zip.js';
 import {PageReorder} from './page-order.js';
@@ -11,7 +11,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.25';
+const APP_VERSION='0.1.26';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
@@ -78,7 +78,7 @@ async function recoverStorage({retry=false}={}){
 // A missing database or an unfinished cleanup is retried in the foreground,
 // without asking the user to restore anything or hunting through settings.
 let storageRetryTimer=null,storageRetryDelay=5000;
-function needsStorageRetry(){const report=storageReport();return !storageAvailable||report.missing>0||report.cleanupPending}
+function needsStorageRetry(){if(folderRequired())return false;const report=storageReport();return !storageAvailable||report.missing>0||report.cleanupPending}
 function canRetryStorage(){return !storageLoading&&!working&&!document.hidden&&state.screen==='documents'&&!documentSelectionMode&&
   !$('settingsDialog').open&&!$('confirmDialog').open&&!$('renameDocumentDialog').open&&!reloading}
 function scheduleStorageRetry(){
@@ -121,7 +121,7 @@ function saveDocumentSnapshot(doc){
     if(pendingDocuments.get(snapshot.id)===snapshot)pendingDocuments.delete(snapshot.id);
     if(wasUnavailable){try{await recoverStorage()}catch(error){storageFailed(error)}}
     applyPendingUpdate();return true
-  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message('Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
+  }).catch(error=>{storageFailed(error);scheduleStorageRetry();message(phoneFolderStatus().supported?'Document niet in de telefoonmap bewaard. Ga terug naar Documenten en verbind de map opnieuw.':'Lokaal bewaren mislukt. Exporteer je document voordat je afsluit.');return false})
 }
 function persist(){
   if(!state.activeId)return Promise.resolve(false);
@@ -139,7 +139,7 @@ function documentCount(n){return n===1?'1 document':n+' documenten'}
 function syncSelection(kind){
   const docs=kind==='document',mode=docs?documentSelectionMode:pageSelectionMode,selected=docs?selectedDocuments:selectedPages,items=docs?state.documents:state.pages;
   const suffix=docs?'Documents':'Pages',count=docs?'documentCount':'pageCount';
-  $(count).textContent=mode?selected.size+' geselecteerd':docs?documentCount(items.length):plural(items.length);
+  $(count).textContent=mode?selected.size+' geselecteerd':docs?(folderRequired()&&!items.length?'Niet verbonden':documentCount(items.length)):plural(items.length);
   $('select'+suffix).hidden=!items.length;
   $('select'+suffix).textContent=mode?'Klaar':'Selecteren';
   $('select'+suffix).setAttribute('aria-pressed',String(mode));
@@ -198,12 +198,42 @@ $('selectAllDocuments').onclick=()=>selectAll('document');
 $('selectAllPages').onclick=()=>selectAll('page');
 $('deselectAllDocuments').onclick=()=>deselectAll('document');
 $('deselectAllPages').onclick=()=>deselectAll('page');
+function folderRequired(){const status=phoneFolderStatus();return status.supported&&!status.ready}
+function renderPhoneFolder(){
+  const status=phoneFolderStatus();
+  const needs=status.supported&&!status.ready&&!storageLoading;
+  $('phoneFolderSetup').hidden=storageLoading||status.supported&&status.ready;
+  $('phoneFolderTitle').textContent=!status.supported?'Documentmap niet ondersteund':status.linked?'Documentmap opnieuw verbinden':'Documentmap instellen';
+  $('phoneFolderText').textContent=!status.supported?'Deze browser kan geen bestanden buiten de browseropslag bewaren. Gebruik een recente versie van Chrome op Android.':status.linked?'Geef toegang tot je bestaande map. Je bestanden blijven op je toestel.':'Kies Documenten en geef toegang. Sumpel Scanner maakt automatisch zijn eigen map. Heb je al een Sumpel Scanner-map? Kies diezelfde map.';
+  if(status.error&&status.supported)$('phoneFolderText').textContent+=' '+status.error;
+  $('connectPhoneFolder').hidden=!status.supported;
+  $('connectPhoneFolder').textContent=status.linked?'Map verbinden':'Documentmap instellen';
+  $('phoneFolderSettings').hidden=!status.supported;
+  $('phoneFolderStatus').textContent=status.ready?'Op dit toestel: '+status.name+(status.error?' · '+status.error:''):status.linked?'Niet verbonden':'Nog niet ingesteld';
+  $('choosePhoneFolder').hidden=status.ready||!status.linked;
+  $('newDocument').disabled=storageLoading||needs;
+}
+function chooseFolder(choose=false){
+  if(working||storageLoading)return;
+  // The actual picker call starts in this click handler, before any await.
+  return task('Documentmap verbinden…',async()=>{
+    try{
+      const connected=await connectPhoneFolder({choose});
+      if(!connected)return;
+      if($('settingsDialog').open)$('settingsDialog').close();
+      await recoverStorage();
+    }catch(error){message(error.message||'Documentmap niet bereikbaar.')}
+    finally{renderDocuments();scheduleStorageRetry()}
+  })
+}
+$('connectPhoneFolder').onclick=()=>chooseFolder();
+$('choosePhoneFolder').onclick=()=>chooseFolder(true);
 function renderDocuments(){
   const list=$('documentList');releaseDocumentThumbs();
-  $('documentCount').textContent=documentCount(state.documents.length);
-  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0;
+  renderPhoneFolder();$('documentCount').textContent=folderRequired()&&!state.documents.length?'Niet verbonden':documentCount(state.documents.length);
+  $('documentsEmpty').hidden=state.documents.length>0||storageLoading||!storageAvailable||storageReport().missing>0||folderRequired();
   $('documentsLoading').hidden=!storageLoading;
-  $('documentsStorageWarning').hidden=storageAvailable;
+  $('documentsStorageWarning').hidden=storageAvailable||folderRequired();
   [...state.documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(doc=>{
     const card=document.createElement('article');card.className='document-card';
     const thumb=document.createElement('button');thumb.type='button';thumb.className='page-thumb-button';thumb.setAttribute('aria-label',documentName(doc)+' openen');
@@ -218,7 +248,7 @@ function renderDocuments(){
     const title=document.createElement('h3');title.textContent=documentName(doc);
     const sub=document.createElement('p');sub.textContent=plural(doc.pageCount);open.append(title,sub);if(!documentSelectionMode)open.addEventListener('click',()=>openSavedDocument(doc.id));
     const actions=document.createElement('div');actions.className='page-buttons';
-    actions.append(pageButton(documentName(doc)+' hernoemen','edit',()=>renameSavedDocument(doc.id)),pageButton(documentName(doc)+' exporteren als PDF','pdf',()=>exportSavedDocument(doc.id),!doc.pageCount,'pdf-action'),pageButton(documentName(doc)+' verwijderen','trash',()=>removeSavedDocument(doc.id),false,'delete'));
+    actions.append(pageButton(documentName(doc)+' hernoemen','edit',()=>renameSavedDocument(doc.id),folderRequired()),pageButton(documentName(doc)+' exporteren als PDF','pdf',()=>exportSavedDocument(doc.id),!doc.pageCount,'pdf-action'),pageButton(documentName(doc)+' verwijderen','trash',()=>removeSavedDocument(doc.id),folderRequired(),'delete'));
     details.append(open);if(!documentSelectionMode)details.append(actions);card.append(thumb,details);
     if(documentSelectionMode)selectableCard(card,'document',doc.id,documentName(doc),thumb,open);
     list.append(card)
@@ -238,11 +268,12 @@ function openDocument(doc){
   invalidatePdf();state.exportPages=[];state.exportDocuments=[];show('home')
 }
 function openSavedDocument(id){
+  if(folderRequired()){message('Verbind eerst je documentmap.');return}
   requestStorageProtection();
   return task('Document openen…',async()=>openDocument(await loadSavedDocument(id)))
 }
 function newDocument(){
-  if(working)return;
+  if(working||folderRequired())return;
   requestStorageProtection();
   openDocument({id:crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2),name:'',pages:[]})
 }
@@ -252,7 +283,7 @@ function returnToDocuments(){
   state.activeId=null;state.name='';state.pages=[];state.exportPages=[];state.exportDocuments=[];invalidatePdf();show('documents')
 }
 function renameSavedDocument(id){
-  if(working)return;
+  if(working||folderRequired())return;
   const doc=state.documents.find(d=>d.id===id);if(!doc)return;
   armBackHistory();renameDocumentId=id;$('renameDocumentName').value=documentName(doc);$('renameDocumentDialog').showModal();$('renameDocumentName').focus();$('renameDocumentName').select()
 }
@@ -271,7 +302,7 @@ $('renameDocumentForm').addEventListener('submit',ev=>{
 });
 async function removeSavedDocument(id){return removeDocuments([id])}
 async function removeDocuments(ids){
-  if(working)return;
+  if(working||folderRequired())return;
   const docs=state.documents.filter(d=>ids.includes(d.id));if(!docs.length)return;
   const n=docs.length,one=n===1,description=one?'Wil je “'+documentName(docs[0])+'”, inclusief '+plural(docs[0].pageCount)+', verwijderen?':'Wil je '+n+' documenten en alle bijbehorende pagina’s verwijderen?';
   if(!await confirm(one?'Document verwijderen?':'Documenten verwijderen?',description))return;
@@ -696,7 +727,7 @@ $('sharePdf').onclick=async()=>{
     else{downloadBlob(blob,name);message('Delen is niet beschikbaar. Het bestand is gedownload.')}
   }catch(e){if(e.name!=='AbortError')message('Delen mislukt. Gebruik Download.')}
 };
-$('menuButton').onclick=()=>{armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
+$('menuButton').onclick=()=>{renderPhoneFolder();armBackHistory();requestStorageProtection();$('autoSetting').checked=state.settings.auto;$('defaultFilter').value=state.settings.filter;$('defaultPaper').value=state.settings.paper;$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();$('autoSetting').onchange=()=>setAuto($('autoSetting').checked);
 $('defaultFilter').onchange=()=>{state.settings.filter=$('defaultFilter').value;saveSettings()};
 $('defaultPaper').onchange=()=>{state.settings.paper=normalizePaper($('defaultPaper').value,'original');saveSettings()};
@@ -736,7 +767,7 @@ if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventLis
   if(previousController){updatePending=true;applyPendingUpdate()}
   previousController=!!navigator.serviceWorker.controller
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&(!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pageReorder.cancel();if(!document.hidden){checkAppUpdate();applyPendingUpdate()}if(canRetryStorage()&&!folderRequired()&&(phoneFolderStatus().linked||!state.documents.length||needsStorageRetry()))retryStorage();else if(!document.hidden&&needsStorageRetry())scheduleStorageRetry();if(document.hidden&&state.screen==='camera'){camera.stop();cameraRequest++;$('captureButton').disabled=true;$('cameraStatus').textContent='Camera gepauzeerd';$('cameraErrorText').textContent='De camera is gepauzeerd. Open hem opnieuw om verder te scannen.';$('cameraError').hidden=false;$('cameraFrame').hidden=true}});
 window.addEventListener('pagehide',()=>{pageReorder.cancel();camera.stop()});
 window.addEventListener('beforeunload',event=>{if(pendingDocuments.size){event.preventDefault();event.returnValue=''}});
 async function init(){
@@ -747,7 +778,7 @@ async function init(){
   }catch(error){storageFailed(error)}
   storageLoading=false;
   scheduleStorageRetry();
-  show('documents');$('newDocument').disabled=false;$('scanButton').disabled=false;$('importButton').disabled=false;
+  show('documents');$('scanButton').disabled=false;$('importButton').disabled=false;
   requestStorageProtection();syncInstall();$('menuButton').disabled=false;$('appVersion').textContent='v'+APP_VERSION;document.documentElement.dataset.appReady='true';$('startupWarning').hidden=true;
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{appRegistration=reg;checkAppUpdate()}).catch(e=>console.warn('Offline cache niet beschikbaar:',e))
 }
