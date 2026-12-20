@@ -80,7 +80,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.22');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.23');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -114,7 +114,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.22');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.23');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);

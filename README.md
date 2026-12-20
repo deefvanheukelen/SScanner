@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.22
+# Sumpel Scanner — versie 0.1.23
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -167,6 +167,12 @@ Wis geen sitegegevens: daar kunnen lokaal bewaarde scans in staan.
   Chromium-installatie had geen uitvoerbare browserbinary. De echte mobiele
   interface, camera, touchscreen, PWA-installatie en IndexedDB-herstel zijn dus
   nog niet op een smartphone geverifieerd.
+
+## Wijzigingen 0.1.23
+
+- Het aangeleverde pdf.svg vormt het PDF-icoon in de app. De kleur past zich aan de bijbehorende knop aan.
+- In het paginaoverzicht heet de gezamenlijke PDF-exportknop ‘Alle’.
+- Documentenopslag en automatische reservekopieën blijven ongewijzigd.
 
 ## Wijzigingen 0.1.22 — gegevensbehoud
 

@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Scan documenten met je smartphone en bewaar ze lokaal als PDF.">
   <title>Sumpel Scanner</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.22">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.22">
-  <link rel="icon" href="icons/icon-192.png?v=0.1.22">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.23">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=0.1.23">
+  <link rel="icon" href="icons/icon-192.png?v=0.1.23">
   <!-- SUMPel-CSS-START -->
 <style id="sumpel-style">
 /* Shared Sumpel-style design tokens and components. */
@@ -68,14 +68,14 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 .home-actions .button{min-height:58px;padding:7px 8px;white-space:nowrap}
 .home-actions .large svg{width:24px;height:24px}
 .page-summary{display:flex;align-items:center;gap:8px}
-.all-pdf{height:36px;border:1px solid #d6e8ac;border-radius:8px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;background:#eff5d9;color:#527a16;font-size:12px;font-weight:600;white-space:nowrap}
-.all-pdf svg{width:18px;height:18px}
+.all-pdf{height:36px;border:1px solid #d6e8ac;border-radius:8px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;background:#eff5d9;color:#445500;font-size:12px;font-weight:600;white-space:nowrap}
+.all-pdf svg{width:24px;height:24px}
 .page-card{grid-template-columns:clamp(62px,22%,88px) minmax(0,1fr);gap:10px;padding:11px}
 .page-thumb{width:100%;height:112px}
 .page-name{overflow-wrap:anywhere;max-width:100%}
 .page-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:248px}
 .page-buttons button{width:100%;height:40px;min-width:0;padding:0}
-.page-buttons .pdf-action{background:#eff5d9;color:#527a16}
+.page-buttons .pdf-action{background:#eff5d9;color:#445500}
 .page-buttons .pdf-action svg{width:24px;height:24px}
 @media(max-width:350px){.page-card{gap:7px;padding:8px}.page-buttons{gap:3px}.page-buttons button{height:38px}.page-buttons button svg{width:18px;height:18px}.home-actions .large{font-size:16px}.page-thumb{height:98px}}
 
@@ -173,7 +173,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
 <body>
   <header class="topbar">
     <button class="icon-button back" id="backButton" aria-label="Terug" hidden><svg><use href="#i-back"/></svg></button>
-    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.22" alt="" width="36" height="36"></div>
+    <div class="brand-mark" id="brandMark"><img src="icons/icoon_transp.webp?v=0.1.23" alt="" width="36" height="36"></div>
     <div class="title-stack"><h1 id="screenTitle">Sumpel Scanner</h1><span class="app-version" id="appVersion">Versie laden…</span></div>
     <button class="icon-button" id="menuButton" disabled aria-label="Instellingen" title="Instellingen"><svg><use href="#i-menu"/></svg></button>
   </header>
@@ -195,7 +195,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <section id="homeScreen" class="screen" hidden>
       <div class="content home-content">
         <div class="doc-heading"><label for="documentName">Naam van het document</label><input id="documentName" maxlength="120" autocomplete="off" placeholder="Nieuw document"></div>
-        <div class="section-heading"><h2>Pagina's</h2><div class="page-summary"><span id="pageCount" class="count">0 pagina's</span><button id="exportButton" class="all-pdf" hidden disabled aria-label="Alle pagina’s exporteren als PDF" title="Alle pagina’s exporteren"><svg><use href="#i-pdf"/></svg>PDF alle</button><button id="selectPages" class="selection-toggle" type="button" hidden>Selecteren</button></div></div>
+        <div class="section-heading"><h2>Pagina's</h2><div class="page-summary"><span id="pageCount" class="count">0 pagina's</span><button id="exportButton" class="all-pdf" hidden disabled aria-label="Alle pagina’s exporteren als PDF" title="Alle pagina’s exporteren"><svg><use href="#i-pdf"/></svg>Alle</button><button id="selectPages" class="selection-toggle" type="button" hidden>Selecteren</button></div></div>
         <div id="pageSelectionTools" class="selection-tools" hidden><button id="selectAllPages" class="button secondary" type="button">Alles selecteren</button><button id="deselectAllPages" class="button secondary" type="button" hidden>Alles deselecteren</button></div>
         <div id="emptyState" class="empty-state">
           <div class="empty-icon"><svg><use href="#i-document"/></svg></div>
@@ -271,7 +271,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <button id="createBackup" type="button" class="button secondary full"><svg><use href="#i-download"/></svg>Reservekopie maken</button>
     <button id="restoreBackup" type="button" class="button secondary full">Reservekopie terugzetten</button>
     <p class="small-text">Bewaar het reservebestand buiten de app. Je originele foto's, uitsnijdingen en instellingen van de pagina's blijven behouden.</p>
-    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.22</p>
+    <hr><p class="small-text app-settings-version">Sumpel Scanner v0.1.23</p>
   </div></dialog>
   <dialog id="renameDocumentDialog"><div class="dialog-header"><h2>Document hernoemen</h2><button class="icon-button dark" id="closeRenameDocument" type="button" aria-label="Sluiten"><svg><use href="#i-close"/></svg></button></div>
     <form id="renameDocumentForm" class="dialog-body"><label for="renameDocumentName">Naam van het document</label><input id="renameDocumentName" type="text" maxlength="120" required autocomplete="off"><div class="two-actions"><button type="button" id="cancelRenameDocument" class="button secondary">Annuleren</button><button type="submit" class="button primary">Opslaan</button></div></form>
@@ -291,7 +291,7 @@ main{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:mi
     <symbol id="i-document" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
     <symbol id="i-pages" viewBox="0 0 24 24"><rect x="7" y="6" width="13" height="15" rx="2"/><path d="M16 3H6a2 2 0 0 0-2 2v12m6-7h7m-7 4h7m-7 4h4"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m21 16-6-6L3 22"/></symbol>
-    <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Zm0 0v7h7" stroke-width="1.5"/><text x="12" y="18" font-family="Arial,sans-serif" font-weight="700" font-size="8.5" text-anchor="middle" textLength="15" lengthAdjust="spacingAndGlyphs" fill="currentColor" stroke="none">PDF</text></symbol>
+    <symbol id="i-pdf" viewBox="0 0 32.416626 35.338024"><g transform="translate(-569.91956,-141.96518)"><path d="m 598.86164,152.88926 0.0129,-4.28128 -5.89525,-6.05131 -19.6572,0.17984 c -0.14501,0 -0.262,0.0712 -0.262,0.15916 v 9.99359 m 0,15.48633 v 8.17746 c 0,0.088 0.11699,0.15864 0.262,0.15864 h 25.21862 c 0.14501,0 0.26177,-0.0706 0.262,-0.15864 l 0.0232,-8.17746" fill="none" stroke="currentColor" stroke-width="1.183" stroke-linecap="round" stroke-linejoin="round"/><path d="m 593.08981,142.76924 5.71529,5.8181 c 0.0617,0.0628 -0.11674,0.15892 -0.26174,0.15892 h -5.45355 c -0.145,0 -0.26173,-0.0709 -0.26173,-0.15892 v -5.65918 c 0,-0.088 0.16012,-0.26236 0.26173,-0.15892 z" fill="none" stroke="currentColor" stroke-width="1.183" stroke-linecap="round" stroke-linejoin="round"/><text x="585.90063" y="167.02289" font-family="Arial,sans-serif" font-weight="700" font-size="17.235" text-anchor="middle" textLength="31.5" lengthAdjust="spacingAndGlyphs" fill="currentColor" stroke="none">PDF</text></g></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h14"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -1966,7 +1966,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.22';
+const APP_VERSION='0.1.23';
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
