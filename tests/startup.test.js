@@ -82,7 +82,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.28');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.29');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -116,7 +116,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.28');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.29');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -349,7 +349,7 @@ test('When IndexedDB is unavailable the library clearly warns and retains sessio
 // The actual bundled grip handlers and storage, with deterministic grid
 // geometry (the runtime test does not require a physical touchscreen).
 function sortGeometry(b,columns=1){
-  const n=b.nodes,list=n.get('pageList'),screen=n.get('homeScreen');
+  const n=b.nodes,list=n.get('pageList'),screen=n.get('homeContent');
   const width=330/columns,height=126;
   Object.assign(screen,{scrollTop:0,scrollHeight:900,clientHeight:410,getBoundingClientRect:()=>({top:0,bottom:410})});
   n.get('pageActions').getBoundingClientRect=()=>({top:360,bottom:410});
@@ -808,7 +808,7 @@ test('A new service worker update waits until editing has ended and reloads with
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });
 
-test('A v0.1.24 two-page document is visible immediately in the v0.1.28 overview and opens with original page bytes',async()=>{
+test('A v0.1.24 two-page document is visible immediately in the v0.1.29 overview and opens with original page bytes',async()=>{
   const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
   const before=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);

@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.28
+# Sumpel Scanner — versie 0.1.29
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -580,3 +580,16 @@ npm-pakketten geïnstalleerd te worden.
   De OCR-bestanden worden los van de app-shell gecachet. De documentmap,
   database en manifest-identiteit blijven identiek; wacht op de automatische
   update in plaats van websitegegevens te wissen.
+
+
+## Wijzigingen 0.1.29 — knoppenbalk binnen de zichtbare schermhoogte
+
+- De schermhoogte volgt de gemeten visual viewport, ook bij draaien, heropenen
+  en toetsenbordwisselingen. Op Android wordt zo nodig een ontbrekende
+  navigatie-inset gereserveerd, zonder een bestaande safe-area dubbel te tellen.
+- Documenten, pagina's en PDF-instellingen scrollen in een zelfstandig
+  inhoudspaneel. De onderste acties blijven in de zichtbare app-shell.
+  Sleepvolgorde gebruikt hetzelfde scrollpaneel.
+- Camera, crop en verbetering blijven binnen de werkelijke beschikbare hoogte.
+- OCR-assets, opgeslagen scans, documentmap en manifest-identiteit zijn niet
+  gewijzigd.

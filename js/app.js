@@ -6,13 +6,15 @@ import {readDocuments,readDocument,saveDocument,deleteStoredDocuments,documentSu
 import {exportPdf,safeName,downloadBlob,QUALITY} from './pdf.js';
 import {zipFiles} from './zip.js';
 import {PageReorder} from './page-order.js';
+import {installAppViewport} from './layout.js';
 const $=id=>document.getElementById(id),screens=['documents','home','camera','crop','filter','export'],titles={documents:'Sumpel Scanner',home:'Document',camera:'Scannen',crop:'Pagina uitsnijden',filter:'Pagina verbeteren',export:'PDF exporteren'},filterNames={auto:'Automatisch verbeterd',color:'Origineel',gray:'Grijswaarden',bw:'Zwart-wit'};
 const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],exportReturn:'home',settings:{auto:false,filter:'auto',paper:'original'},editor:null,pdf:null,exportPages:[],exportDocuments:[],installEvent:null};
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.28';
-const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeScreen'),bottomBar:$('pageActions'),
+const APP_VERSION='0.1.29';
+const syncAppViewport=installAppViewport();
+const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeContent'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
   onDrop:(from,to)=>movePageTo(from,to)});
 const pendingDocuments=new Map(),storedDocuments=new Set();
@@ -45,7 +47,7 @@ function show(name){
   for(const screen of screens)$(screen+'Screen').hidden=screen!==name;
   const main=name==='documents';
   $('screenTitle').textContent=titles[name];$('appVersion').hidden=!main;$('backButton').hidden=main;$('brandMark').hidden=!main;$('menuButton').hidden=!main&&name!=='home';
-  window.scrollTo(0,0);if(main){renderDocuments();applyPendingUpdate()}if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
+  syncAppViewport();window.scrollTo(0,0);if(main){renderDocuments();applyPendingUpdate()}if(name==='home')renderHome();if(name==='crop')editor.scheduleDraw();if(name==='filter')viewer.scheduleDraw()
 }
 function storageFailed(error){
   console.warn(error);storageAvailable=false;$('storageWarning').hidden=false;$('documentsStorageWarning').hidden=false;
