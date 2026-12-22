@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectDocument,warpDocument,filterImage,fullQuad,validQuad,homography,paperDimensions,normalizePaper,PAPER_MM,FILTER_VERSION,requiresRefilter} from '../js/vision.js';
+import {detectDocument,refineCapturedQuad,warpDocument,filterImage,fullQuad,validQuad,homography,paperDimensions,normalizePaper,PAPER_MM,FILTER_VERSION,requiresRefilter} from '../js/vision.js';
 import {buildPdf,safeName} from '../js/pdf.js';
 import {PREVIEW_SIDE} from '../js/images.js';
 function sample(w=220,h=280){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const left=40-y*.055,right=190-y*.025,top=30+x*.13,bottom=236+x*.09;const paper=x>left&&x<right&&y>top&&y<bottom;const shade=paper?(x>60&&x<150&&y%16<2?45:213+x*.15):50;const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=shade;data[i+3]=255}return {data,width:w,height:h}}
@@ -217,6 +217,8 @@ test('Only older Auto and Zwart-wit pages need to be rebuilt with the new filter
     assert.ok(requiresRefilter({filter,filterVersion:2}));
     assert.ok(!requiresRefilter({filter,filterVersion:FILTER_VERSION}));
   }
+  assert.ok(requiresRefilter({filter:'auto',filterVersion:3}));
+  assert.ok(!requiresRefilter({filter:'bw',filterVersion:3}));
   for(const filter of ['color','gray'])assert.ok(!requiresRefilter({filter}));
 });
 
@@ -332,5 +334,79 @@ test('Notebook on warm wood: chooses the tilted paper top rather than the nearby
     for(const p of r.quad.slice(0,2))assert.ok(Math.abs(p.y-expectedTop(p.x))<.021,JSON.stringify(r.quad));
     assert.ok(Math.abs(r.quad[2].y-264/319)<.025);
     assert.ok(Math.abs(r.quad[3].y-264/319)<.025);
+  }
+});
+
+
+// A second, higher-resolution edge pass must correct a coarse crop whose
+// bottom line slopes out onto warm wood (also when the page is shadowed).
+test('Captured notebook refinement removes the desk strip without cutting off the page',()=>{
+  const width=750,height=1000;
+  const left=y=>64+.015*y,right=y=>width-48+.01*y,top=x=>85+.035*x,bottom=x=>height-120-.012*x;
+  const corner=(vertical,horizontal)=>{let x=0,y=0;for(let i=0;i<8;i++){x=vertical(y);y=horizontal(x)}return {x:x/(width-1),y:y/(height-1)}};
+  const expected=[corner(left,top),corner(right,top),corner(right,bottom),corner(left,bottom)];
+  const coarse=expected.map((p,i)=>({x:p.x+[-.005,.003,.014,-.006][i],y:p.y+[-.011,-.005,.021,.009][i]}));
+  for(const table of [[174,142,112],[225,216,195],[207,207,207]]){
+    const data=new Uint8ClampedArray(width*height*4);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const inside=x>=left(y)&&x<=right(y)&&y>=top(x)&&y<=bottom(x);
+      const bind=inside&&x<=left(y)+17&&y%25<10;
+      const grid=inside&&(x%21===0||y%21===0);
+      const ink=inside&&((Math.abs(x-370)<2&&y>250&&y<730)||(Math.abs(y-310)<2&&x>135&&x<610));
+      const rgb=bind?[72,70,69]:ink?[90,100,150]:grid?[206,202,192]:inside?[225,220,211]:table;
+      const shade=y>height*.95-x*.8?1:.75,k=(y*width+x)*4;
+      for(let c=0;c<3;c++)data[k+c]=rgb[c]*shade+(((x*3+y*29)%7)-3)*.4;data[k+3]=255;
+    }
+    const result=refineCapturedQuad({data,width,height},coarse);
+    for(let i=0;i<4;i++){
+      const dx=(result[i].x-expected[i].x)*(width-1),dy=(result[i].y-expected[i].y)*(height-1);
+      assert.ok(Math.hypot(dx,dy)<4,JSON.stringify({result,table,i,dx,dy}));
+      // In particular, the lower two corners must not extend onto the desk.
+      if(i>=2)assert.ok(dy<=1,'bottom edge inside actual paper');
+    }
+  }
+});
+test('Captured refinement keeps the proposed crop if there is no supported paper boundary',()=>{
+  const q=[{x:.08,y:.08},{x:.94,y:.1},{x:.95,y:.92},{x:.08,y:.91}];
+  const width=600,height=800,data=new Uint8ClampedArray(width*height*4).fill(210);
+  assert.deepEqual(refineCapturedQuad({data,width,height},q),q);
+});
+
+// Graph-paper notebook, with a steep diagonal shadow and a narrow soft
+// crease ridge. Measure untouched paper separately from faint rules and pen.
+function foldedGraphPaper({ridge=true}={}){
+  const width=600,height=840,data=new Uint8ClampedArray(width*height*4);
+  function info(x,y){
+    const distance=(y-(height*.95-x*.94))/Math.SQRT2;
+    const shade=.77+.23*Math.max(0,Math.min(1,(distance+2)/4))-(ridge?.12*Math.exp(-(((distance+5)/3)**2)):0);
+    const grid=x%19===0||y%19===0,ink=(Math.abs(x-210)<=1&&y>190&&y<650)||(Math.abs(y-310)<=1&&x>80&&x<490);
+    const rgb=ink?[82,91,140]:grid?[208,202,192]:[225,219,209];
+    return {rgb:rgb.map(c=>c*shade),ink,grid,distance}
+  }
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set([...info(x,y).rgb,255],(y*width+x)*4);
+  return {data,width,height,info}
+}
+test('Auto flattens a diagonal fold shadow while retaining paper grid and colored pen',()=>{
+  for(const ridge of [false,true]){
+    const input=foldedGraphPaper({ridge}),{width:w,height:h}=input,result=filterImage(input,'auto').data;
+    const fold=[],bright=[],dark=[],grid=[],pen=[];
+    for(let y=40;y<h-40;y++)for(let x=40;x<w-40;x++){
+      const {distance:d,ink,grid:rule}=input.info(x,y),k=(y*w+x)*4;
+      const v=(result[k]+result[k+1]+result[k+2])/3;
+      if(ink){pen.push(v);assert.ok(result[k+2]-result[k]>45,'blue pen retains color');}
+      else if(rule)grid.push(v);
+      else if(Math.abs(d)<20)fold.push(v);
+      else if(d>25)bright.push(v);
+      else if(d< -25)dark.push(v);
+    }
+    const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+    const p50=a=>a.sort((x,y)=>x-y)[a.length>>1];
+    assert.ok(mean(fold)>=(ridge?241:248),'paper immediately around fold is visibly lighter');
+    assert.ok(p50(fold)>=250,'most paper along fold is nearly white');
+    assert.ok(Math.abs(mean(bright)-mean(dark))<2,'equal-looking paper on both sides');
+    assert.ok(mean(bright)>250&&mean(dark)>250);
+    assert.ok(mean(grid)>190&&mean(grid)<237,'fine grid is still light gray and readable');
+    assert.ok(mean(pen)<125,'blue pen retains contrast');
+    assert.deepEqual(filterImage(input,'color').data,input.data,'source remains unmodified');
   }
 });

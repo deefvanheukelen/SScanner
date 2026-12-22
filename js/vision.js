@@ -412,6 +412,90 @@ export function detectDocument({data,width:w,height:h}){
   if(best&&bestScore>=.62)best=refinePaperBoundary(best,data,w,h);
   return {quad:bestScore>=.62?best:null,confidence:bestScore>=.62?bestScore:0,sharpness}
 }
+// A second pass on the captured still, at up to 1000px, only searches
+// narrow bands around the already validated quadrilateral. In contrast to
+// coarse contours, fit a single straight line from the sustained transition
+// across most of each side; a rounded corner or a protruding binding hole
+// cannot pull a single corner onto the desk. No change to a manually set crop.
+export function refineCapturedQuad({data,width:w,height:h},q){
+  if(!validQuad(q,.075)||Math.min(w,h)<50)return q;
+  const pts=q.map(p=>({x:p.x*(w-1),y:p.y*(h-1)})),reach=Math.max(4,Math.min(24,Math.round(Math.min(w,h)*.039)));
+  const g=new Float32Array(w*h),c1=new Float32Array(w*h),c2=new Float32Array(w*h);
+  for(let k=0,i=0;k<g.length;k++,i+=4){
+    const r=data[i],green=data[i+1],b=data[i+2],sum=Math.max(90,r+green+b);
+    g[k]=r*.299+green*.587+b*.114-.48*(Math.max(r,green,b)-Math.min(r,green,b));
+    c1[k]=100*3*(r-green)/sum;c2[k]=100*3*(b-green)/sum;
+  }
+  const sample=(a,x,y)=>{
+    if(x<0||y<0||x>w-1||y>h-1)return NaN;
+    const ix=x|0,iy=y|0,fx=x-ix,fy=y-iy,k=iy*w+ix,jx=ix<w-1?1:0,jy=iy<h-1?w:0;
+    return (a[k]*(1-fx)+a[k+jx]*fx)*(1-fy)+(a[k+jy]*(1-fx)+a[k+jx+jy]*fx)*fy
+  };
+  const n=35,band=reach*2+1;
+  let changed=false;
+  const lines=pts.map((a,i)=>{
+    const b=pts[(i+1)%4],len=dist(a,b),nx=-(b.y-a.y)/len,ny=(b.x-a.x)/len;
+    if(len<65)return [a,b];
+    const evidence=new Float32Array(n*band),strong=new Uint8Array(n*band);
+    // Compare each side to the paper a little further inward: normalized
+    // colour distinguishes wood even when luminance is nearly identical.
+    for(let j=0;j<n;j++){
+      const t=.09+.82*j/(n-1),x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+      const ref1=sample(c1,x+nx*(reach+11),y+ny*(reach+11)),ref2=sample(c2,x+nx*(reach+11),y+ny*(reach+11));
+      for(let off=-reach;off<=reach;off++){
+        const xx=x+nx*off,yy=y+ny*off,k=j*band+off+reach;
+        const at=(array,d)=>sample(array,xx+nx*d,yy+ny*d);
+        const near=at(g,1.7)-at(g,-1.7),far=(at(g,5)+at(g,9)-at(g,-5)-at(g,-9))/2;
+        if(!Number.isFinite(near+far))continue;
+        const colour=d=>Math.hypot(at(c1,d)-ref1,at(c2,d)-ref2);
+        const inn=(colour(5)+colour(9))/2,outer=(colour(-5)+colour(-9))/2;
+        const nearColor=colour(-1.7)-colour(1.7),farColor=outer-inn;
+        const lum=near>1&&far>1?Math.min(36,near,far*1.35):0;
+        const chroma=inn<8&&nearColor>1&&farColor>2?Math.min(36,nearColor*2.7,farColor*2.0):0;
+        // Only reward real, persistent steps: a narrow grid rule yields
+        // essentially the same colour and brightness on both sides.
+        const strength=Math.max(lum,chroma);
+        evidence[k]=strength;
+        strong[k]=strength>=2.4?1:0;
+      }
+    }
+    const score=(u,v)=>{
+      let sum=0,support=0;
+      for(let j=0;j<n;j++){
+        const t=.09+.82*j/(n-1),off=Math.round(u+(v-u)*t),k=j*band+off+reach;
+        // A 1px tolerance also permits stair-stepping in the sampled image.
+        const a=evidence[k],b=off>-reach?evidence[k-1]*.83:0,c=off<reach?evidence[k+1]*.83:0;
+        sum+=Math.max(a,b,c);support+=Math.max(strong[k],off>-reach?strong[k-1]:0,off<reach?strong[k+1]:0)
+      }
+      return {value:sum/n-.035*(Math.abs(u)+Math.abs(v)),support:support/n};
+    };
+    let best=score(0,0),u0=0,v0=0;
+    const baseline=best;
+    for(let u=-reach;u<=reach;u++)for(let v=-reach;v<=reach;v++){
+      if(Math.abs(u-v)>reach*1.6)continue;
+      const f=score(u,v);
+      if(f.support>=.66&&f.value>best.value){best=f;u0=u;v0=v}
+    }
+    if(best.support<.72||best.value<2.1)return [a,b]; // no unsupported trimming
+    if(best.value<baseline.value+.28){u0=v0=0;best=baseline}
+    if(best.support<.72)return [a,b];
+    // Aim just inside a verified edge, by less than two analysis pixels.
+    // Avoid a fixed percentage inset that would cut off content on small pages.
+    const inset=best.value>5?1.6:.6;
+    changed=true;
+    return [{x:a.x+nx*(u0+inset),y:a.y+ny*(u0+inset)},{x:b.x+nx*(v0+inset),y:b.y+ny*(v0+inset)}]
+  });
+  if(!changed)return q;
+  const out=[];
+  for(let i=0;i<4;i++){
+    const [a,b]=lines[(i+3)%4],[c,d]=lines[i],ux=b.x-a.x,uy=b.y-a.y,vx=d.x-c.x,vy=d.y-c.y,den=ux*vy-uy*vx;
+    if(Math.abs(den)<1e-5)return q;
+    const t=((c.x-a.x)*vy-(c.y-a.y)*vx)/den,x=(a.x+t*ux)/(w-1),y=(a.y+t*uy)/(h-1);
+    if(x<-.008||x>1.008||y<-.008||y>1.008)return q;
+    out.push({x:clamp(x,0,1),y:clamp(y,0,1)});
+  }
+  return validQuad(out,.075)&&area(out)>area(q)*.86&&area(out)<area(q)*1.14?out:q;
+}
 // Build a projective mapping from a unit output rectangle to a quadrilateral.
 export function homography(q){
   const [a,b,c,d]=q,dx1=b.x-c.x,dx2=d.x-c.x,dy1=b.y-c.y,dy2=d.y-c.y,dx3=a.x-b.x+c.x-d.x,dy3=a.y-b.y+c.y-d.y;
@@ -478,9 +562,83 @@ export function warpDocument({data,width,height},quad,maxSide=2600,format="origi
 }
 // Bump whenever Auto or Zwart-wit changes, so previews and exports of older
 // scans can be rebuilt from the stored unfiltered source.
-export const FILTER_VERSION=3;
+export const FILTER_VERSION=4;
 export function requiresRefilter(page){
-  return (page.filter==='auto'||page.filter==='bw')&&page.filterVersion!==FILTER_VERSION;
+  // The new illumination/tone curve changes Auto only. Previous v3
+  // black-and-white pages already contain the current grayscale rendering.
+  return page.filter==='auto'?page.filterVersion!==FILTER_VERSION:page.filter==='bw'&&page.filterVersion!==3&&page.filterVersion!==FILTER_VERSION;
+}
+// A coarse field describes illumination across entire sheets. A second,
+// much finer paper-percentile grid follows a crease / shadow boundary.
+// Reject fine estimates outside the neighboring coarse paper range, so
+// gray printed headers and dark pen marks are not treated as a shadow.
+function paperGrid(gray,w,h,block,quantile){
+  const cols=Math.ceil(w/block),rows=Math.ceil(h/block),values=new Float32Array(cols*rows),hist=new Uint32Array(256);
+  for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
+    hist.fill(0);let count=0;
+    for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
+    values[by*cols+bx]=Math.max(65,percentile(hist,count,quantile))
+  }
+  return {values,cols,rows,block}
+}
+function medianGuide(gray,w,h,x,y,radius,values){
+  const cx=Math.round(x),cy=Math.round(y);let n=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const v=gray[clamp(cy+dy*radius,0,h-1)*w+clamp(cx+dx*radius,0,w-1)];
+    let k=n++;while(k>0&&values[k-1]>v){values[k]=values[k-1];k--}values[k]=v;
+  }
+  return values[4]
+}
+// Build this small edge-aligned brightness map only once per filter, never
+// a full-resolution second RGBA image. A brightness guide drawn from nearby
+// pixels (median, not the individual ink pixel) selects the correct side
+// of an abrupt illumination step, instead of averaging across the crease.
+function autoLighting(gray,w,h,coarse){
+  let min=255,max=0;for(const value of coarse.values){min=Math.min(min,value);max=Math.max(max,value)}
+  if(max-min<9)return null; // uniform illumination needs no fine map
+  const block=Math.max(5,Math.round(Math.max(w,h)/105)),fine=paperGrid(gray,w,h,block,.82);
+  const step=Math.max(1,Math.ceil(Math.max(w,h)/640)),mw=Math.ceil(w/step),mh=Math.ceil(h/step),map=new Float32Array(mw*mh);
+  const guideValues=new Uint8Array(9);
+  for(let my=0;my<mh;my++){
+    const y=Math.min(h-1,my*step),gy=clamp(y/coarse.block-.5,0,coarse.rows-1),y0=gy|0,y1=Math.min(coarse.rows-1,y0+1),fy=gy-y0;
+    for(let mx=0;mx<mw;mx++){
+      const x=Math.min(w-1,mx*step),gx=clamp(x/coarse.block-.5,0,coarse.cols-1),x0=gx|0,x1=Math.min(coarse.cols-1,x0+1),fx=gx-x0,C=coarse.values;
+      const a=C[y0*coarse.cols+x0],b=C[y0*coarse.cols+x1],c=C[y1*coarse.cols+x0],d=C[y1*coarse.cols+x1];
+      const local=(a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy,low=Math.min(a,b,c,d),high=Math.max(a,b,c,d);
+      const spread=high-low;
+      if(spread<9){map[my*mw+mx]=local;continue}
+      const u=clamp(x/fine.block-.5,0,fine.cols-1),v=clamp(y/fine.block-.5,0,fine.rows-1),ix=u|0,iy=v|0;
+      const guide=medianGuide(gray,w,h,x,y,Math.max(1,Math.round(step*.8)),guideValues);
+      let weighted=0,total=0,spatial=0,spatialTotal=0;
+      // Use nearby tiles from both sides of the shadow. A wider search
+      // fills tiles crossed diagonally by the crease with true paper tones.
+      for(let j=Math.max(0,iy-1);j<=Math.min(fine.rows-1,iy+2);j++)for(let i=Math.max(0,ix-1);i<=Math.min(fine.cols-1,ix+2);i++){
+        const candidate=fine.values[j*fine.cols+i];
+        if(candidate<low-4||candidate>high+4)continue;
+        const dist2=(i-u)*(i-u)+(j-v)*(j-v),space=1/(.4+dist2*dist2);
+        const delta=Math.abs(candidate-guide),z=delta/6,weight=space/(1+z*z*z*z);
+        weighted+=weight*candidate;total+=weight;spatial+=space*candidate;spatialTotal+=space;
+      }
+      if(!spatialTotal){map[my*mw+mx]=local;continue}
+      const near=spatial/spatialTotal,edge=total>1e-6?weighted/total:near;
+      // If the guide lands on actual dark ink rather than paper, the
+      // spatial estimate stays in control. No forced black/white threshold.
+      const trust=clamp((guide-low+8)/10,0,1)*clamp((high+8-guide)/10,0,1);
+      const adapt=clamp((spread-9)/12,0,1);
+      let target=near+(edge-near)*trust;
+      // A crease can also have a narrow, softly shaded ridge on its dark
+      // side. Only near a verified paper lighting transition, permit a
+      // restrained correction supported by a second, wider neighborhood.
+      // Fine one-pixel rules and isolated pen strokes do not control it.
+      if(spread>=18&&target<high-8&&guide<target-3&&guide>=low*.83){
+        const wide=Math.max(guide,medianGuide(gray,w,h,x,y,Math.max(2,step*2),guideValues));
+        const dip=Math.min(low*.11,Math.max(0,target-wide));
+        if(wide>=low*.83)target-=dip*.78;
+      }
+      map[my*mw+mx]=local+(target-local)*adapt;
+    }
+  }
+  return {map,mw,mh,step}
 }
 export function filterImage({data,width,height,content=null},mode){
   // Filter only actual document pixels. Work in-place on the output copy,
@@ -509,19 +667,28 @@ export function filterImage({data,width,height,content=null},mode){
   }
   // Estimate the lighting over larger areas, not at individual characters
   // or narrow printed bands. A high percentile deliberately ignores ink.
-  const block=Math.max(16,Math.round(Math.max(w,h)/16)),cols=Math.ceil(w/block),rows=Math.ceil(h/block),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
-  for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
-    hist.fill(0);let count=0;for(let y=by*block;y<Math.min(h,(by+1)*block);y++)for(let x=bx*block;x<Math.min(w,(bx+1)*block);x++){hist[gray[y*w+x]]++;count++}
-    bg[by*cols+bx]=Math.max(65,percentile(hist,count,.90))
-  }
+  const block=Math.max(16,Math.round(Math.max(w,h)/16));
+  const coarse=paperGrid(gray,w,h,block,.90),{cols,rows,values:bg}=coarse;
+  const lighting=mode==='auto'?autoLighting(gray,w,h,coarse):null;
   // Continuous, monotonic tone curve. The previous narrow curve mapped
   // gray headers AND their dark text to black. Retain the full tonal range,
   // keep antialiased letter edges thin, and never dilate ink into neighbors.
   const bwCurve=new Uint8Array(1025);
   if(mode==='bw')for(let j=0;j<=1024;j++)bwCurve[j]=Math.round(255*Math.pow(clamp((j/1024-.035)/.96,0,1),1.65));
-  for(let y=0;y<h;y++){const gy=clamp(y/block-.5,0,rows-1),y0=Math.floor(gy),y1=Math.min(rows-1,y0+1),fy=gy-y0;
-    for(let x=0;x<w;x++){const gx=clamp(x/block-.5,0,cols-1),x0=Math.floor(gx),x1=Math.min(cols-1,x0+1),fx=gx-x0;
-      const local=(bg[y0*cols+x0]*(1-fx)+bg[y0*cols+x1]*fx)*(1-fy)+(bg[y1*cols+x0]*(1-fx)+bg[y1*cols+x1]*fx)*fy,i=y*w+x,k=((y+oy)*width+ox+x)*4;
+  // Both lighting maps use a separable bilinear interpolation; compute
+  // horizontal indices/weights once, then reuse them in all output rows.
+  const grid=lighting?lighting.map:bg,gridW=lighting?lighting.mw:cols,gridH=lighting?lighting.mh:rows,step=lighting?lighting.step:block,offset=lighting?0:.5;
+  const xStart=new Int32Array(w),xEnd=new Int32Array(w),xWeight=new Float32Array(w);
+  for(let x=0;x<w;x++){
+    const u=clamp(x/step-offset,0,gridW-1),ix=u|0;
+    xStart[x]=ix;xEnd[x]=Math.min(gridW-1,ix+1);xWeight[x]=u-ix
+  }
+  for(let y=0;y<h;y++){
+    const v=clamp(y/step-offset,0,gridH-1),iy=v|0,row0=iy*gridW,row1=Math.min(gridH-1,iy+1)*gridW,fy=v-iy;
+    for(let x=0;x<w;x++){
+      const a=xStart[x],b=xEnd[x],fx=xWeight[x];
+      const local=(grid[row0+a]*(1-fx)+grid[row0+b]*fx)*(1-fy)+(grid[row1+a]*(1-fx)+grid[row1+b]*fx)*fy;
+      const i=y*w+x,k=((y+oy)*width+ox+x)*4;
       if(mode==='bw'){
         const ratio=gray[i]/Math.max(65,local);
         const bw=bwCurve[Math.min(1024,Math.round(ratio*1024))];
@@ -529,11 +696,11 @@ export function filterImage({data,width,height,content=null},mode){
       }else{
         // A little more white on neutral paper highlights. Keep color in
         // text, stamps, and photos; do not threshold faint gray print.
-        const factor=Math.min(2.4,249/Math.max(85,local));
+        const factor=Math.min(2.65,255/Math.max(75,local));
         const chroma=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2]);
-        const white=.55*clamp((gray[i]/Math.max(85,local)-.95)/.05,0,1)*clamp((30-chroma)/18,0,1);
+        const white=.86*clamp((gray[i]/Math.max(75,local)-.965)/.035,0,1)*clamp((42-chroma)/24,0,1);
         for(let c=0;c<3;c++){
-          const value=clamp((data[k+c]*factor-128)*1.12+128);
+          const value=clamp(255-(255-data[k+c]*factor)*1.30);
           out[k+c]=value+(255-value)*white;
         }
       }

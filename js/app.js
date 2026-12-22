@@ -12,7 +12,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.30';
+const APP_VERSION='0.1.31';
 const syncAppViewport=installAppViewport();
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeContent'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
@@ -434,7 +434,7 @@ async function searchCorners(){
   const request=++detectRequest,revision=editor.revision,status=$('cropStatus');
   $('detectAgain').disabled=true;status.textContent='Randen zoeken…';status.hidden=false;
   try{
-    const r=await detect(e.source);
+    const r=await detect(e.source,{precise:true});
     // Never overwrite a manually adjusted corner, zoom or pan if a
     // background detection completes after the user starts editing.
     if(request!==detectRequest||state.editor!==e||state.screen!=='crop'||revision!==editor.revision)return;

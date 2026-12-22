@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAMERA_CONSTRAINTS,stillSettings,chooseCapture,CameraScanner} from '../js/camera.js';
-import {SOURCE_SIDE,MASTER_SIDE} from '../js/images.js';
+import {SOURCE_SIDE,MASTER_SIDE,detect} from '../js/images.js';
 import {fullQuad,warpDocument,FILTER_VERSION,GEOMETRY_VERSION,requiresRewarp} from '../js/vision.js';
 import {QUALITY,pdfResolution,needsSourceRebuild,exportPdf} from '../js/pdf.js';
 
@@ -98,4 +98,24 @@ test('Recipe-only saved pages generate every PDF quality from the source rather 
     URL.createObjectURL=original;
     for(const [key,value] of [['document',oldDoc],['Image',oldImage],['ImageData',oldImageData]])if(value===undefined)delete globalThis[key];else globalThis[key]=value;
   }
+});
+
+test('The still image alone gets a high-resolution border refinement while live detection stays at 320px',async()=>{
+  const doc=globalThis.document,reads=[];
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return {
+    fillRect(){},drawImage(){},getImageData(x,y,w,h){
+      reads.push(Math.max(w,h));const data=new Uint8ClampedArray(w*h*4);
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+        const paper=i>w*.12&&i<w*.9&&j>h*.09&&j<h*.91,k=(j*w+i)*4;
+        data[k]=data[k+1]=data[k+2]=paper?235:60;data[k+3]=255;
+      }
+      return {data,width:w,height:h}
+    }
+  }}}}};
+  try{
+    const source={width:3000,height:4000};
+    assert.ok((await detect(source)).quad);assert.deepEqual(reads,[320]);
+    reads.length=0;
+    assert.ok((await detect(source,{precise:true})).quad);assert.deepEqual(reads,[320,1000]);
+  }finally{if(doc===undefined)delete globalThis.document;else globalThis.document=doc}
 });

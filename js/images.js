@@ -1,5 +1,5 @@
-import {detectDocument,warpDocument,filterImage} from './vision.js';
-const funcs={detect:detectDocument,warp:warpDocument,filter:filterImage};
+import {detectDocument,refineCapturedQuad,warpDocument,filterImage} from './vision.js';
+const funcs={detect:detectDocument,refine:refineCapturedQuad,warp:warpDocument,filter:filterImage};
 let worker=null,seq=0;const pending=new Map();
 try{
   worker=new Worker(new URL('./vision-worker.js',import.meta.url),{type:'module'});
@@ -43,7 +43,13 @@ export async function decodeSource(blob){
 }
 function pixels(c){const im=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height);return {data:im.data,width:im.width,height:im.height,content:c.scanContent||null}}
 function fromPixels(p){const c=canvas(p.width,p.height);c.getContext('2d').putImageData(new ImageData(p.data,p.width,p.height),0,0);c.scanContent=p.content||null;return c}
-export async function detect(source){return runPixels('detect',drawScaled(source,320,'low'))}
+export async function detect(source,{precise=false}={}){
+  const result=await runPixels('detect',drawScaled(source,320,'low'));
+  if(precise&&result.quad){
+    try{result.quad=await runPixels('refine',drawScaled(source,1000,'high'),result.quad)}catch{}
+  }
+  return result
+}
 export async function crop(source,quad,format='original',maxSide=MASTER_SIDE){return fromPixels(await runPixels('warp',source,quad,maxSide,format))}
 // Screen preview only. Full-size perspective correction remains available for saving.
 export const PREVIEW_SIDE=1800;

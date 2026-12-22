@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.30
+# Sumpel Scanner — versie 0.1.31
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -614,3 +614,25 @@ npm-pakketten geïnstalleerd te worden.
   Browseropslag is niet beschermd tegen expliciet wissen van sitegegevens.
   Een niet bijgewerkte externe reservekopie kan achterlopen, ook bij verwijderingen.
 - Geen wijziging in bestandsformaat, IndexedDB-naam, manifest-identiteit, OCR of camera.
+
+ 
+## Wijzigingen 0.1.31 — nauwkeuriger uitsnijden en vouwschaduwen verminderen
+ 
+- De automatische randdetectie op de genomen foto controleert de vier
+  gevonden zijden opnieuw op maximaal 1000 pixels (320 pixels voor de
+  eerste detectie). De nieuwe controle gebruikt aanhoudende helderheids-
+  en kleurverschillen langs de papiergrens. Bij voldoende bewijs volgt
+  een minimale veiligheidsmarge binnen de papierrand; bij onvoldoende
+  bewijs blijft die zijde ongewijzigd. Geen vaste A4-verhouding en geen
+  aanpassing van handmatig gekozen hoeken.
+- Auto gebruikt nu naast de grove verlichtingskaart een fijnere kaart,
+  die een abrupte overgang (bijvoorbeeld een diagonale vouwschaduw)
+  lokaal volgt. De tooncurve maakt de achtergrond egaler en behoudt
+  contrast in fijne ruitjes, dunne tekst, grijze vakken en gekleurde pen.
+  Het is schaduwcorrectie, geen geometrische reparatie van papierplooien.
+- Origineel, Grijs en Zwart-wit behouden hun huidige werking. De originele
+  foto en bewerkingsgegevens worden niet overschreven; oudere Auto-scans
+  kunnen opnieuw worden weergegeven/geëxporteerd met de nieuwe filter.
+  Voor een oude uitsnijding kan de gebruiker opnieuw Randen kiezen.
+- Geen wijziging in opslag, reservekopieën, maptoegang, OCR, PDF-indeling
+  of manifest-identiteit. De live camera gebruikt dezelfde snelle detectie.
