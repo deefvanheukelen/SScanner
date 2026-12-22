@@ -1,4 +1,4 @@
-# Sumpel Scanner — versie 0.1.31
+# Sumpel Scanner — versie 0.1.32
 
 Een zelfstandige Nederlandstalige mobiele web-app voor het scannen van documenten.
 De interface sluit aan bij de Sumpel-stijl: blauw-witte vormgeving, grote knoppen,
@@ -636,3 +636,26 @@ npm-pakketten geïnstalleerd te worden.
   Voor een oude uitsnijding kan de gebruiker opnieuw Randen kiezen.
 - Geen wijziging in opslag, reservekopieën, maptoegang, OCR, PDF-indeling
   of manifest-identiteit. De live camera gebruikt dezelfde snelle detectie.
+
+ 
+## Wijzigingen 0.1.32 — gerichte vouwcorrectie en lege documenten
+ 
+- Auto corrigeert nu ook smalle vouwschaduwen die niet zichtbaar zijn in de
+  grove verlichtingskaart. Een afzonderlijke analyse zoekt naar een
+  langgerekte, asymmetrische helderheidsovergang met geleidelijke uitloop.
+  De correctie volgt de schaduwstrook en overbrugt onderbrekingen wanneer
+  twee gelijkgerichte delen de voortzetting ondersteunen. Een drukregel
+  of vlak met twee scherpe zijden voldoet niet aan deze criteria.
+- Bestaande Auto-scans kunnen opnieuw worden weergegeven/geëxporteerd uit
+  de originele foto; de handmatige uitsnijding en andere filters blijven
+  behouden. Het betreft een lichtcorrectie, geen fysieke deformatie van
+  het blad. Een uitzonderlijke plooi kan nog restschaduw vertonen.
+- Na het verwijderen van de laatste pagina (ook bij meervoudige selectie)
+  wordt het document zelf verwijderd; de app keert terug naar Documenten.
+  Nieuwe lege documenten worden niet opgeslagen, ook niet met een naam.
+  Bij herstel van de bibliotheek worden oudere lege documenten pas
+  verwijderd nadat het opgeslagen paginabestand en de revisie gecontroleerd
+  zijn. Documenten met echte pagina's blijven behouden.
+- Gebruik voor verwijdering dezelfde bestaande lokale tombstone/backup-
+  logica, zodat verwijderde documenten niet uit reservekopieën terugkomen.
+  Geen wijziging in bestandsformaat, maprechten of opslaglocatie.

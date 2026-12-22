@@ -562,11 +562,11 @@ export function warpDocument({data,width,height},quad,maxSide=2600,format="origi
 }
 // Bump whenever Auto or Zwart-wit changes, so previews and exports of older
 // scans can be rebuilt from the stored unfiltered source.
-export const FILTER_VERSION=4;
+export const FILTER_VERSION=5;
 export function requiresRefilter(page){
-  // The new illumination/tone curve changes Auto only. Previous v3
+  // Improvements since v3 affect Auto only. Existing v3 and v4
   // black-and-white pages already contain the current grayscale rendering.
-  return page.filter==='auto'?page.filterVersion!==FILTER_VERSION:page.filter==='bw'&&page.filterVersion!==3&&page.filterVersion!==FILTER_VERSION;
+  return page.filter==='auto'?page.filterVersion!==FILTER_VERSION:page.filter==='bw'&&![3,4,FILTER_VERSION].includes(page.filterVersion);
 }
 // A coarse field describes illumination across entire sheets. A second,
 // much finer paper-percentile grid follows a crease / shadow boundary.
@@ -640,6 +640,141 @@ function autoLighting(gray,w,h,coarse){
   }
   return {map,mw,mh,step}
 }
+// Detect a second kind of illumination defect that high-percentile tiles
+// miss entirely: a slender, low-contrast crease with a sharp light boundary
+// on one side and a gradual fade back to the paper on the other. Work on
+// a small paper-tone map, not on the original ink. A constant gray table
+// cell or a printed line does not have the same asymmetric light profile.
+function creaseLighting(gray,w,h,coarse,lighting){
+  if(Math.min(w,h)<90)return lighting;
+  // No shadow or ink in a genuinely uniform input. Test a sparse sample
+  // before spending time constructing the detailed paper map.
+  let min=255,max=0;
+  for(let y=0;y<h;y+=Math.max(1,Math.floor(h/75)))for(let x=0;x<w;x+=Math.max(1,Math.floor(w/75))){
+    const v=gray[y*w+x];min=Math.min(min,v);max=Math.max(max,v)
+  }
+  if(max-min<5)return lighting;
+  const step=Math.max(1,Math.ceil(Math.max(w,h)/720)),mw=Math.ceil(w/step),mh=Math.ceil(h/step),size=mw*mh;
+  const base=new Float32Array(size),paper=new Float32Array(size),residual=new Float32Array(size);
+  const values=new Uint8Array(9);
+  const interp=(grid,gw,gh,x,y)=>{
+    x=clamp(x,0,gw-1);y=clamp(y,0,gh-1);
+    const ix=x|0,iy=y|0,jx=Math.min(gw-1,ix+1),jy=Math.min(gh-1,iy+1),a=x-ix,b=y-iy;
+    return (grid[iy*gw+ix]*(1-a)+grid[iy*gw+jx]*a)*(1-b)+(grid[jy*gw+ix]*(1-a)+grid[jy*gw+jx]*a)*b
+  };
+  let candidates=0;
+  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
+    const sx=Math.min(w-1,x*step),sy=Math.min(h-1,y*step),k=y*mw+x;
+    base[k]=lighting?interp(lighting.map,lighting.mw,lighting.mh,sx/lighting.step,sy/lighting.step):
+      interp(coarse.values,coarse.cols,coarse.rows,sx/coarse.block-.5,sy/coarse.block-.5);
+    // Upper neighborhood median excludes thin graph lines and pen strokes.
+    medianGuide(gray,w,h,sx,sy,Math.max(1,step),values);const a=values[6];
+    medianGuide(gray,w,h,sx,sy,Math.max(2,step*2),values);
+    paper[k]=Math.max(a,values[5]);
+    residual[k]=Math.max(0,base[k]-paper[k]);
+    if(residual[k]>=6&&residual[k]<65&&paper[k]>95)candidates++;
+  }
+  if(candidates<size*.001)return lighting;
+  const mask=new Float32Array(size),normalX=new Float32Array(size),normalY=new Float32Array(size);
+  const r=(x,y)=>interp(residual,mw,mh,x,y);
+  const length=Math.max(mw,mh),scale=Math.max(.65,length/560);
+  let seeds=0;
+  for(let y=3;y<mh-3;y+=2)for(let x=3;x<mw-3;x+=2){
+    const k=y*mw+x;if(residual[k]>57||paper[k]<95||residual[k]<1)continue;
+    const dx=r(x+2,y)-r(x-2,y),dy=r(x,y+2)-r(x,y-2),mag=Math.hypot(dx,dy);
+    if(mag<4.2)continue;
+    const nx=dx/mag,ny=dy/mag,tx=-ny,ty=nx;
+    const profile=d=>r(x+nx*d*scale,y+ny*d*scale);
+    const light=profile(-4),near=profile(3),mid=profile(6),deep=profile(10),peak=Math.max(near,mid,deep);
+    if(peak<7||peak>60||peak-light<5||light>peak*.55)continue;
+    // A real crease typically has a series of intermediate shades as it
+    // flattens out. Reject uniform bands and two-sided sharp ink rectangles.
+    const fade=[profile(12),profile(18),profile(25),profile(34),profile(43)];
+    let gradual=0,falling=0,previous=peak,end=43;
+    for(let i=0;i<fade.length;i++){
+      const v=fade[i];
+      if(v>peak*.16&&v<peak*.88)gradual++;
+      if(previous-v>=Math.max(1.0,peak*.055))falling++;
+      previous=v;
+      if(v<=Math.max(2.5,peak*.13)){end=[12,18,25,34,43][i];break}
+    }
+    if(gradual<2||falling<2||previous>peak*.62)continue;
+    // Confirm the same oriented edge along the fold, not a local speck
+    // or an isolated letter. Samples on both sides of the seed must agree.
+    let left=0,right=0;
+    for(const t of [-13,-7,7,13]){
+      const xx=x+tx*t*scale,yy=y+ty*t*scale;
+      if(xx<3||xx>mw-4||yy<3||yy>mh-4)continue;
+      const p=r(xx+nx*5*scale,yy+ny*5*scale),q=r(xx-nx*4*scale,yy-ny*4*scale);
+      if(p-q>=Math.max(3,peak*.24)&&p>=peak*.36&&p<70){if(t<0)left++;else right++}
+    }
+    if(!left||!right)continue;
+    seeds++;
+    const strength=clamp(.84+(peak-light-5)/35,.84,1);
+    for(let d=-2;d<=end*scale;d+=1)for(let t=-3;t<=3;t++){
+      const xx=Math.round(x+nx*d+tx*t),yy=Math.round(y+ny*d+ty*t);
+      if(xx<0||xx>=mw||yy<0||yy>=mh)continue;
+      const i=yy*mw+xx;
+      if(strength>mask[i]){mask[i]=strength;normalX[i]=nx;normalY[i]=ny}
+    }
+  }
+  if(seeds<Math.max(8,Math.round(length*.022)))return lighting;
+  // A drawing, grid crossing or changing fold depth may interrupt the
+  // local edge detector. Bridge gaps only along two corroborating segments
+  // with the same orientation. No extension into arbitrary dark shapes.
+  const bridges=new Float32Array(size),bridgeSource=new Int32Array(size),directions=Array.from({length:12},(_,i)=>({x:Math.cos(i*Math.PI/12),y:Math.sin(i*Math.PI/12)}));
+  const reach=Math.max(20,Math.round(length*.12));
+  for(let y=2;y<mh-2;y++)for(let x=2;x<mw-2;x++){
+    const k=y*mw+x;if(mask[k]||residual[k]<3||residual[k]>62||paper[k]<95)continue;
+    let best=0,source=-1;
+    for(const dir of directions){
+      let negative=-1,positive=-1,negDist=0,posDist=0;
+      for(let d=4;d<=reach;d+=4){
+        for(const sign of [-1,1]){
+          if(sign<0?negative>=0:positive>=0)continue;
+          const xx=Math.round(x+dir.x*d*sign),yy=Math.round(y+dir.y*d*sign);
+          if(xx<0||xx>=mw||yy<0||yy>=mh)continue;
+          const i=yy*mw+xx;
+          if(mask[i]>.7&&Math.abs(normalX[i]*dir.x+normalY[i]*dir.y)<.35){
+            if(sign<0){negative=i;negDist=d}else{positive=i;posDist=d}
+          }
+        }
+        if(negative>=0&&positive>=0)break;
+      }
+      if(negative<0||positive<0||Math.abs(normalX[negative]*normalX[positive]+normalY[negative]*normalY[positive])<.84)continue;
+      const weight=.97*Math.min(mask[negative],mask[positive]);
+      if(weight>best){best=weight;source=negDist<posDist?negative:positive}
+    }
+    if(source>=0){bridges[k]=best;bridgeSource[k]=source}
+  }
+  for(let i=0;i<size;i++)if(bridges[i]){
+    mask[i]=bridges[i];normalX[i]=normalX[bridgeSource[i]];normalY[i]=normalY[bridgeSource[i]]
+  }
+  const map=new Float32Array(base),along=new Uint8Array(13);
+  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
+    const k=y*mw+x;
+    let index=k,weight=mask[k];
+    if(!weight){
+      // Bridge tiny gaps at crossings with printed or drawn content.
+      for(let oy=-2;oy<=2;oy++)for(let ox=-2;ox<=2;ox++){
+        const xx=x+ox,yy=y+oy;if(xx<0||xx>=mw||yy<0||yy>=mh)continue;
+        const i=yy*mw+xx,v=mask[i]*.80;if(v>weight){weight=v;index=i}
+      }
+    }
+    if(!weight||base[k]<110)continue;
+    const nx=normalX[index],ny=normalY[index],tx=-ny,ty=nx;
+    // Follow the crease rather than looking over the sharp edge. The upper
+    // percentile along the fold ignores crossings with text and graph lines.
+    for(let j=0;j<13;j++){
+      const sx=clamp(Math.round((x+tx*(j-6)*1.8)*step),0,w-1),sy=clamp(Math.round((y+ty*(j-6)*1.8)*step),0,h-1);
+      const v=gray[sy*w+sx];let n=j;while(n>0&&along[n-1]>v){along[n]=along[n-1];n--}along[n]=v
+    }
+    const estimate=Math.max(along[8],paper[k]-5,base[k]*.77);
+    const dip=clamp(base[k]-estimate,0,base[k]*.23);
+    map[k]=base[k]-dip*weight;
+  }
+  return {map,mw,mh,step}
+}
 export function filterImage({data,width,height,content=null},mode){
   // Filter only actual document pixels. Work in-place on the output copy,
   // with an offset and stride, rather than allocate two more full rasters.
@@ -669,7 +804,7 @@ export function filterImage({data,width,height,content=null},mode){
   // or narrow printed bands. A high percentile deliberately ignores ink.
   const block=Math.max(16,Math.round(Math.max(w,h)/16));
   const coarse=paperGrid(gray,w,h,block,.90),{cols,rows,values:bg}=coarse;
-  const lighting=mode==='auto'?autoLighting(gray,w,h,coarse):null;
+  const lighting=mode==='auto'?creaseLighting(gray,w,h,coarse,autoLighting(gray,w,h,coarse)):null;
   // Continuous, monotonic tone curve. The previous narrow curve mapped
   // gray headers AND their dark text to black. Retain the full tonal range,
   // keep antialiased letter edges thin, and never dilate ink into neighbors.

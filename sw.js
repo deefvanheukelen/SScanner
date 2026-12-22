@@ -1,6 +1,6 @@
 // Increment only the app-shell cache on each published update. The stable
 // IndexedDB document database and manifest identity must remain untouched.
-const CACHE='sumpel-scan-v0.1.31',FILES=['./','./index.html','./manifest.webmanifest?v=0.1.31','./icons/icon-192.png?v=0.1.31','./icons/icon-512.png?v=0.1.31','./icons/icoon_transp.webp?v=0.1.31'];
+const CACHE='sumpel-scan-v0.1.32',FILES=['./','./index.html','./manifest.webmanifest?v=0.1.32','./icons/icon-192.png?v=0.1.32','./icons/icon-512.png?v=0.1.32','./icons/icoon_transp.webp?v=0.1.32'];
 // Local OCR engine assets are versioned independently so a normal update
 // does not repeatedly download the large language and WASM files.
 const OCR_CACHE='sumpel-scanner-ocr-engine-v1',OCR_FILES=['./ocr/tesseract.min.js','./ocr/worker.min.js','./ocr/tesseract-core-lstm.js','./ocr/tesseract-core-lstm.wasm','./ocr/eng.traineddata.gz'];

@@ -82,7 +82,7 @@ test('The actual distributed HTML starts with no external JavaScript files avail
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.document.documentElement.dataset.appReady,'true');
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.31');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.32');
   assert.equal(nodes.get('startupWarning').hidden,true);
   assert.equal(nodes.get('scanButton').disabled,false);
   assert.equal(nodes.get('importButton').disabled,false);
@@ -116,7 +116,7 @@ test('Page overview uses fixed titles and keeps image editing and PDF export ava
   const {context,nodes}=browser({name:'Facturen',pages:[{...page,name:'Factuur december'},{...page,id:'b'}]});
   for(const [,name,source] of scripts)new vm.Script(source,{filename:name+'.js'}).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.get('appVersion').textContent,'v0.1.31');
+  assert.equal(nodes.get('appVersion').textContent,'v0.1.32');
   await nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(nodes.get('pageList').children.length,2);
   assert.equal(nodes.get('exportButton').hidden,false);
@@ -328,22 +328,29 @@ test('Document library keeps two independent documents, allows direct rename/exp
   await reopen.nodes.get('documentList').children[0].children[0].listeners.click();
   assert.equal(reopen.nodes.get('pageList').children.length,1);
 });
-test('An unnamed empty new document is not saved; an explicitly named empty document can be reopened but not exported',async()=>{
+// A named draft is intentionally temporary until the first page is saved.
+test('An empty new document is never saved, even when it has been named',async()=>{
   const b=await boot(browser(),{open:false}),n=b.nodes;
   n.get('newDocument').onclick();n.get('backButton').onclick();assert.equal(n.get('documentCount').textContent,'0 documenten');
   n.get('newDocument').onclick();n.get('documentName').value='Nog te scannen';n.get('documentName').listeners.input();
   await new Promise(resolve=>setImmediate(resolve));
-  n.get('backButton').onclick();assert.equal(n.get('documentCount').textContent,'1 document');
-  assert.equal(n.get('documentList').children[0].children[1].children[1].children[1].disabled,true);
+  n.get('backButton').onclick();assert.equal(n.get('documentCount').textContent,'0 documenten');
+  assert.equal([...b.data.keys()].some(k=>k.startsWith('document:')),false);
   assert.equal(n.has('clearDocument'),false);
 });
-test('When IndexedDB is unavailable the library clearly warns and retains session-only documents for export',async()=>{
-  const b=browser();b.context.indexedDB=undefined;await boot(b,{open:false});const n=b.nodes;
+async function scanOne(b){
+  b.enableCamera();
+  const n=b.nodes;
+  await n.get('scanButton').onclick();await n.get('captureButton').onclick();n.get('fullImage').onclick();
+  await n.get('confirmCrop').onclick();await n.get('savePage').onclick();
+}
+test('When IndexedDB is unavailable the library clearly warns and retains session-only scanned documents for export',async()=>{
+  const b=browser(null,{filter:'color'});b.context.indexedDB=undefined;await boot(b,{open:false});const n=b.nodes;
   assert.equal(n.get('documentsStorageWarning').hidden,false);
   n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();
-  n.get('backButton').onclick();assert.equal(n.get('documentList').children.length,1);
+  await scanOne(b);n.get('backButton').onclick();assert.equal(n.get('documentList').children.length,1);
   await n.get('documentList').children[0].children[0].listeners.click();
-  assert.equal(n.get('documentName').value,'Tijdelijk');assert.equal(n.get('storageWarning').hidden,false);
+  assert.equal(n.get('documentName').value,'Tijdelijk');assert.equal(n.get('pageList').children.length,1);assert.equal(n.get('storageWarning').hidden,false);
 });
 
 // The actual bundled grip handlers and storage, with deterministic grid
@@ -447,6 +454,41 @@ test('Page tiles multi-select and delete, cancelling leaves all pages intact, an
   n.get('selectPages').onclick();n.get('selectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'3 geselecteerd');
   n.get('deselectAllPages').onclick();assert.equal(n.get('pageCount').textContent,'0 geselecteerd');
   n.get('backButton').onclick();assert.equal(n.get('homeScreen').hidden,false);assert.equal(n.get('pageActions').hidden,false);
+});
+test('Deleting the final page also deletes its document, returns to Documents, and keeps other documents',async()=>{
+  const db=libraryOf([{name:'Laatste',count:1},{name:'Behouden',count:2}]),b=await boot(browser(null,null,db),{open:false}),n=b.nodes;
+  const card=n.get('documentList').children.find(c=>c.children[1].children[0].children[0].textContent==='Laatste');
+  await card.children[0].listeners.click();
+  const button=n.get('pageList').children[0].children[1].children[2].children[3];
+  let deleting=button.listeners.click();assert.match(n.get('confirmMessage').textContent,/lege document/);
+  n.get('confirmNo').onclick();await deleting;
+  assert.equal(n.get('pageList').children.length,1);
+  deleting=button.listeners.click();n.get('confirmYes').onclick();await deleting;
+  assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentCount').textContent,'1 document');
+  assert.equal(db.has('document:d0'),false);assert.equal(db.get('document:d1').pages.length,2);
+  assert.ok(db.get('deleted-documents').some(d=>d.id==='d0'));
+  const next=await boot(browser(null,null,db),{open:false});
+  assert.equal(next.nodes.get('documentList').children[0].children[1].children[0].children[0].textContent,'Behouden')
+});
+test('Deleting all selected pages removes the document and does not persist an empty snapshot',async()=>{
+  const db=libraryOf([{name:'Alles',count:3}]),b=await boot(browser(null,null,db)),n=b.nodes;
+  const writes=b.writes.length;n.get('selectPages').onclick();n.get('selectAllPages').onclick();
+  const deleting=n.get('deletePages').onclick();n.get('confirmYes').onclick();await deleting;
+  assert.equal(n.get('documentsScreen').hidden,false);assert.equal(n.get('documentsEmpty').hidden,false);
+  assert.equal(db.has('document:d0'),false);assert.equal(b.writes.length,writes);
+  const reopened=await boot(browser(null,null,db),{open:false});assert.equal(reopened.nodes.get('documentCount').textContent,'0 documenten')
+});
+test('On update, verified older empty documents are cleaned up but nonempty documents are preserved',async()=>{
+  const db=libraryOf([{name:'Leeg',count:0},{name:'Behouden',count:1},{name:'Leeg 2',count:0}]),b=await boot(browser(null,null,db),{open:false});
+  assert.equal(b.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(db.has('document:d0'),false);assert.equal(db.has('document:d2'),false);assert.equal(db.get('document:d1').pages.length,1);
+  assert.equal(db.get('deleted-documents').filter(d=>d.deleted).length,2)
+});
+test('A stale summary that looks empty does not delete a record containing a page',async()=>{
+  const db=libraryOf([{name:'Niet leeg',count:1}]);db.get('documents-index')[0].pageCount=0;
+  const b=await boot(browser(null,null,db),{open:false});
+  assert.equal(db.get('document:d0').pages.length,1);assert.equal(b.nodes.get('documentCount').textContent,'1 document');
+  assert.equal(b.nodes.get('documentList').children[0].children[1].children[0].children[1].textContent,'1 pagina')
 });
 function recipePages(count){
   const q=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
@@ -597,7 +639,7 @@ test('After temporary database failure, retry merges documents already on disk a
   const b=browser(null,null,libraryOf([{name:'Reeds opgeslagen',count:1}])),n=b.nodes;
   const idb=b.context.indexedDB;b.context.indexedDB=undefined;await boot(b,{open:false});
   assert.equal(n.get('documentsEmpty').hidden,true);assert.equal(n.get('documentsStorageWarning').hidden,false);
-  n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();n.get('backButton').onclick();
+  n.get('newDocument').onclick();n.get('documentName').value='Tijdelijk';n.get('documentName').listeners.input();await scanOne(b);n.get('backButton').onclick();
   b.context.indexedDB=idb;b.docListeners.visibilitychange();await new Promise(r=>setImmediate(r));
   assert.equal(n.get('documentsStorageWarning').hidden,true);assert.equal(n.get('documentCount').textContent,'2 documenten');
   assert.equal(b.data.get('document:d0').name,'Reeds opgeslagen');
@@ -808,7 +850,7 @@ test('A new service worker update waits until editing has ended and reloads with
   assert.equal(b.data.get('document:d0').name,'Blijft bewaard')
 });
 
-test('A v0.1.24 two-page document is visible immediately in the v0.1.31 overview and opens with original page bytes',async()=>{
+test('A v0.1.24 two-page document is visible immediately in the v0.1.32 overview and opens with original page bytes',async()=>{
   const db=libraryOf([{name:'Mijn nieuwe document',count:2}]);
   const before=structuredClone(db.get('document:d0'));
   const b=browser(null,null,db);
@@ -926,14 +968,15 @@ test('Optional phone backup copies existing scans and restores them after comple
 test('Phone backup automatically stores new documents, changes and deletions when permission is granted',async t=>{
   const storage=await deviceFiles(t),b=browser();storage.attach(b);await boot(b,{open:false});
   await connectBackup(b);b.nodes.get('newDocument').onclick();
-  b.nodes.get('documentName').value='Nieuwe scan';b.nodes.get('documentName').listeners.input();
+  b.nodes.get('documentName').value='Nieuwe scan';b.nodes.get('documentName').listeners.input();await scanOne(b);
   for(let n=0;n<100;n++){await new Promise(r=>setTimeout(r,10));if((await storage.names()).length){try{const id=(await storage.names())[0].slice(4,-6);if((await storage.read(id)).name==='Nieuwe scan')break}catch{}}}
   const [file]=await storage.names(),id=file.slice(4,-6);
   assert.equal((await storage.read(id)).name,'Nieuwe scan');
   b.nodes.get('backButton').onclick();
   const next=browser(null,null,b.data);storage.attach(next);await boot(next,{open:false});
   assert.equal(next.nodes.get('documentCount').textContent,'1 document');
-  const deleting=next.nodes.get('documentList').children[0].children[1].children[1].children[2].listeners.click();
+  await next.nodes.get('documentList').children[0].children[0].listeners.click();
+  const deleting=next.nodes.get('pageList').children[0].children[1].children[2].children[3].listeners.click();
   next.nodes.get('confirmYes').onclick();await deleting;
   const marker=await storage.read(id);assert.equal(marker.deleted,true);assert.equal(marker.pages,undefined);
   const wipe=browser();storage.attach(wipe);await boot(wipe,{open:false});await connectBackup(wipe);
@@ -954,7 +997,7 @@ test('Revoked folder permission never blocks normal startup, editing, creating o
   assert.equal((await storage.read('d0')).name,'Scan');
   await reopened.nodes.get('backButton').onclick();
   reopened.nodes.get('newDocument').onclick();
-  reopened.nodes.get('documentName').value='Nieuw';reopened.nodes.get('documentName').listeners.input();
+  reopened.nodes.get('documentName').value='Nieuw';reopened.nodes.get('documentName').listeners.input();await scanOne(reopened);
   for(let n=0;n<100&&![...b.data.values()].some(d=>d?.name==='Nieuw');n++)await new Promise(r=>setTimeout(r,10));
   assert.equal(storage.picks,1);assert.equal(storage.requests,0);
   const next=browser(null,null,b.data);storage.attach(next);await boot(next,{open:false});

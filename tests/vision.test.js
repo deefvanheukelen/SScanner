@@ -219,6 +219,8 @@ test('Only older Auto and Zwart-wit pages need to be rebuilt with the new filter
   }
   assert.ok(requiresRefilter({filter:'auto',filterVersion:3}));
   assert.ok(!requiresRefilter({filter:'bw',filterVersion:3}));
+  assert.ok(requiresRefilter({filter:'auto',filterVersion:4}));
+  assert.ok(!requiresRefilter({filter:'bw',filterVersion:4}));
   for(const filter of ['color','gray'])assert.ok(!requiresRefilter({filter}));
 });
 
@@ -409,4 +411,48 @@ test('Auto flattens a diagonal fold shadow while retaining paper grid and colore
     assert.ok(mean(pen)<125,'blue pen retains contrast');
     assert.deepEqual(filterImage(input,'color').data,input.data,'source remains unmodified');
   }
+});
+
+// A shallow fold can have uniformly bright coarse tiles while its
+// asymmetrically shaded strip remains pronounced. Use varying depth and
+// orientation rather than a global step. The printed-band control has
+// the same color and shape but two sharp edges, not a gradual light fade.
+function shallowFold({angle=.93,printed=false}={}){
+  const width=700,height=900,data=new Uint8ClampedArray(width*height*4);
+  function info(x,y){
+    const d=(y-(height*1.03-x*angle+.012*(x-width*.5)**2/width))/Math.hypot(1,angle);
+    const length=36+12*x/width;
+    const shade=printed?(d<0&&d>-18?26:0):d<0?26*Math.max(0,1+d/length):26*Math.exp(-d*d/2);
+    const grid=x%24===0||y%24===0,ink=(Math.abs(x-265)<=1&&y>190&&y<740)||(Math.abs(y-385)<=1&&x>60&&x<620);
+    const rgb=ink?[82,91,140]:grid?[208,202,192]:[225,219,209];
+    return {shade,grid,ink,rgb:rgb.map(c=>c*(1-shade/219))}
+  }
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set([...info(x,y).rgb,255],(y*width+x)*4);
+  return {data,width,height,info}
+}
+function shallowStats(input,result){
+  const {width:w,height:h}=input,fold=[],grid=[],pen=[],bg=[],foldGrid=[];
+  for(let y=30;y<h-30;y++)for(let x=30;x<w-30;x++){
+    const {shade,grid:rule,ink}=input.info(x,y),k=(y*w+x)*4,v=(result[k]+result[k+1]+result[k+2])/3;
+    if(ink){pen.push(v);assert.ok(result[k+2]-result[k]>40,'blue ink preserved')}
+    else if(rule){grid.push(v);if(shade>=10)foldGrid.push(v)}
+    else if(shade>=10)fold.push(v);
+    else bg.push(v)
+  }
+  const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+  return {fold:mean(fold),grid:mean(grid),pen:mean(pen),bg:mean(bg),foldGrid:mean(foldGrid),lightFraction:fold.filter(v=>v>=240).length/fold.length}
+}
+test('Auto corrects a locally shaded narrow diagonal crease even when coarse tiles are almost uniform',()=>{
+  for(const angle of [.4,.93,1.8]){
+    const input=shallowFold({angle}),out=filterImage(input,'auto'),s=shallowStats(input,out.data);
+    assert.ok(s.fold>248&&s.lightFraction>.90,JSON.stringify(s));
+    assert.ok(s.bg-s.fold<7,JSON.stringify(s));
+    assert.ok(s.grid>190&&s.grid<239&&s.fold-s.foldGrid>15,'grid lines remain visible inside corrected fold');
+    assert.ok(s.pen<125);
+  }
+});
+test('A diagonal printed gray band with sharp edges on both sides is not mistaken for a crease',()=>{
+  const input=shallowFold({printed:true}),s=shallowStats(input,filterImage(input,'auto').data);
+  assert.ok(s.fold<225&&s.bg-s.fold>25,JSON.stringify(s));
+  assert.ok(s.pen<125&&s.grid<239);
 });

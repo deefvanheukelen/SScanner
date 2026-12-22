@@ -12,7 +12,7 @@ const state={screen:'documents',documents:[],activeId:null,name:'',pages:[],expo
 let thumbUrls=[],documentThumbUrls=[],renameDocumentId=null,toastTimer,working=false,confirmResolve=null,storageAvailable=true,storageLoading=true,cameraRequest=0,detectRequest=0;
 let documentSelectionMode=false,pageSelectionMode=false;
 const selectedDocuments=new Set(),selectedPages=new Set();
-const APP_VERSION='0.1.31';
+const APP_VERSION='0.1.32';
 const syncAppViewport=installAppViewport();
 const pageReorder=new PageReorder({list:$('pageList'),scroller:$('homeContent'),bottomBar:$('pageActions'),
   canStart:()=>!working&&state.screen==='home'&&!pageSelectionMode&&state.pages.length>1,
@@ -69,6 +69,16 @@ async function recoverStorage({retry=false}={}){
   for(const [id,snapshot] of [...pendingDocuments]){
     await saveDocument(snapshot);storedDocuments.add(id);
     if(pendingDocuments.get(id)===snapshot)pendingDocuments.delete(id)
+  }
+  if(!folderRequired()){
+    const emptyIds=[];
+    for(const summary of state.documents.filter(d=>d.pageCount===0)){
+      const record=await readDocument(summary.id);
+      if(!record||!Array.isArray(record.pages))continue;
+      if(record.pages.length>0){updateDocumentSummary(record);continue}
+      if((record.updatedAt||0)===(summary.updatedAt||0))emptyIds.push(summary.id)
+    }
+    if(emptyIds.length)await deleteDocumentRecords(emptyIds)
   }
   storageRestored();
   const report=storageReport();
@@ -127,8 +137,8 @@ function saveDocumentSnapshot(doc){
 }
 function persist(){
   if(!state.activeId)return Promise.resolve(false);
-  // A new document that was neither named nor scanned is not kept.
-  if(!state.name.trim()&&!state.pages.length&&!state.documents.some(d=>d.id===state.activeId))return Promise.resolve(true);
+  // A draft is only a document after its first saved page, even if named.
+  if(!state.pages.length)return Promise.resolve(true);
   return saveDocumentSnapshot({id:state.activeId,name:state.name,pages:state.pages})
 }
 function compatiblePages(pages){
@@ -303,6 +313,18 @@ $('renameDocumentForm').addEventListener('submit',ev=>{
     renderDocuments();message(saved?'Naam gewijzigd':'Naam gewijzigd · niet lokaal bewaard')
   })
 });
+// Use the same durable tombstones for whole-document deletion, the last
+// page, and older empty records. Remove the UI only after the deletion is
+// committed (or queued for reserve cleanup by the storage layer).
+async function deleteDocumentRecords(ids){
+  const outcome=await deleteStoredDocuments(ids),removed=new Set(ids);
+  for(const id of removed){pendingDocuments.delete(id);storedDocuments.delete(id)}
+  state.documents=state.documents.filter(d=>!removed.has(d.id));
+  if(!outcome.complete){
+    $('recoveryNotice').hidden=false;$('recoveryNotice').textContent='De lokale opslag wordt verder opgeschoond zodra deze beschikbaar is.';scheduleStorageRetry()
+  }
+  return outcome
+}
 async function removeSavedDocument(id){return removeDocuments([id])}
 async function removeDocuments(ids){
   if(working||folderRequired())return;
@@ -311,13 +333,9 @@ async function removeDocuments(ids){
   if(!await confirm(one?'Document verwijderen?':'Documenten verwijderen?',description))return;
   return task('Documenten verwijderen…',async()=>{
     let outcome;
-    try{outcome=await deleteStoredDocuments(docs.map(d=>d.id))}
+    try{outcome=await deleteDocumentRecords(docs.map(d=>d.id))}
     catch(error){storageFailed(error);scheduleStorageRetry();throw new Error('Documenten konden niet worden verwijderd.')}
-    const removed=new Set(docs.map(d=>d.id));
-    for(const id of removed){pendingDocuments.delete(id);storedDocuments.delete(id)}
-    state.documents=state.documents.filter(d=>!removed.has(d.id));
     documentSelectionMode=false;selectedDocuments.clear();renderDocuments();
-    if(!outcome.complete){$('recoveryNotice').hidden=false;$('recoveryNotice').textContent='De lokale opslag wordt verder opgeschoond zodra deze beschikbaar is.';scheduleStorageRetry()}
     message(outcome.complete?(one?'Document verwijderd':n+' documenten verwijderd'):'Document uit het overzicht verwijderd · opslag wordt opgeschoond')
   })
 }
@@ -383,18 +401,32 @@ function movePageTo(from,to){
 function confirm(title,text,yes='Verwijderen'){armBackHistory();return new Promise(resolve=>{confirmResolve=resolve;$('confirmTitle').textContent=title;$('confirmMessage').textContent=text;$('confirmYes').textContent=yes;$('confirmDialog').showModal()})}
 function closeConfirm(result){$('confirmDialog').close();const r=confirmResolve;confirmResolve=null;r?.(result)}
 $('confirmNo').onclick=()=>closeConfirm(false);$('confirmYes').onclick=()=>closeConfirm(true);$('confirmDialog').addEventListener('cancel',e=>{e.preventDefault();closeConfirm(false)});
-async function deletePage(i){if(await confirm('Pagina verwijderen?','Wil je pagina '+(i+1)+' uit dit document verwijderen?')){previewCache.delete(state.pages[i]);state.pages.splice(i,1);invalidatePdf();persist();renderHome()}}
-$('deletePages').onclick=async()=>{
-  if(working||!selectedPages.size)return;
-  const n=selectedPages.size;
-  if(!await confirm(n===1?'Pagina verwijderen?':'Pagina’s verwijderen?','Wil je '+plural(n)+' uit dit document verwijderen?'))return;
+async function removePages(pages){
+  if(working||state.screen!=='home')return;
+  const chosen=new Set(pages),remaining=state.pages.filter(p=>!chosen.has(p)),n=state.pages.length-remaining.length;
+  if(!n)return;
+  const last=!remaining.length,id=state.activeId;
+  const description='Wil je '+plural(n)+' uit dit document verwijderen?'+(last?' Het lege document wordt ook verwijderd.':'');
+  if(!await confirm(n===1?'Pagina verwijderen?':'Pagina’s verwijderen?',description))return;
   return task('Pagina’s verwijderen…',async()=>{
-    for(const p of selectedPages)previewCache.delete(p);
-    state.pages=state.pages.filter(p=>!selectedPages.has(p));
-    pageSelectionMode=false;selectedPages.clear();invalidatePdf();
+    if(state.activeId!==id||state.screen!=='home')return;
+    if(last){
+      // Never save a zero-page snapshot or leave a stale backup that can
+      // recreate the removed document. Keep the pages if deletion fails.
+      let outcome;
+      try{outcome=await deleteDocumentRecords([id])}
+      catch(error){storageFailed(error);scheduleStorageRetry();throw new Error('Document kon niet worden verwijderd.')}
+      returnToDocuments();
+      message(outcome.complete?'Document verwijderd':'Document uit het overzicht verwijderd · opslag wordt opgeschoond');
+      return
+    }
+    for(const p of chosen)previewCache.delete(p);
+    state.pages=remaining;pageSelectionMode=false;selectedPages.clear();invalidatePdf();
     const saved=await persist();renderHome();message(saved?plural(n)+' verwijderd':'Pagina’s verwijderd · niet lokaal bewaard')
   })
-};
+}
+async function deletePage(i){if(state.pages[i])return removePages([state.pages[i]])}
+$('deletePages').onclick=()=>removePages([...selectedPages]);
 const camera=new CameraScanner({video:$('video'),overlay:$('cameraOverlay'),status:s=>$('cameraStatus').textContent=s,onTorch:available=>{$('torchButton').hidden=!available;$('torchButton').setAttribute('aria-pressed','false')},onCaptureStart:(busy=true)=>{$('captureButton').disabled=busy},onCapture:(image,quad,sourceBlob)=>beginImage(image,quad,sourceBlob)});
 function setAuto(value){state.settings.auto=value;saveSettings();camera.setAuto(value);$('manualMode').setAttribute('aria-pressed',String(!value));$('autoMode').setAttribute('aria-pressed',String(value));$('autoSetting').checked=value}
 function openCamera(){
